@@ -15,7 +15,7 @@
 | `data/` | 전차 수치, 게임 규칙 수치. "임시" 표시는 출처 확인 전 시험값 | 없음 |
 | `logic/` | 판정 계산 (장갑 입사각·유효 장갑·도탄/관통, 구역·부위, 라이너 체력) | 없음 → Unity C#으로 그대로 옮길 대상 |
 | `game/` | Three.js 화면 코드 | Three.js |
-| `assets/` | 3D 모델 (GLB). 사양서는 프로젝트 문서 `claude/*_model_spec.md` | — |
+| `assets/` | 3D 모델 (GLB). 게시용 `.glb.js`는 `python3 tools/pack_models.py`로 만듦 (아티팩트가 .glb를 서빙하지 않음). 사양서는 프로젝트 문서 `claude/*_model_spec.md` | — |
 | `tests/` | `logic/` 테스트. `node --test tests/logic.test.js` | — |
 
 ## 파일

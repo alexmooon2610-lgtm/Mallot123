@@ -40,7 +40,12 @@ resize();
 
 // ---------- 모델 불러오기 ----------
 const loader = new GLTFLoader();
-const loadModel = (url) => new Promise((ok, fail) => loader.load(url, (g) => ok(g.scene), undefined, fail));
+// 모델은 base64로 감싼 .glb.js 모듈 (아티팩트가 .glb를 직접 서빙하지 못해서. tools/pack_models.py)
+async function loadModel(url) {
+  const { default: b64 } = await import('./' + url + '.js');
+  const bin = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+  return new Promise((ok, fail) => loader.parse(bin.buffer, '', (g) => ok(g.scene), fail));
+}
 
 const tanks = [];
 let player = null;
