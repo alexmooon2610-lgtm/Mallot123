@@ -25,6 +25,7 @@
 | `main.js` | 시작점. 모델 불러오기, 전차 배치, 게임 루프, 사격 연결 |
 | `data/tanks.js` | `GAME`(공통 규칙 수치), `SHELLS`, `TANKS`(4호 G형, T-34 1942) |
 | `logic/armor.js` | `impactAngleDeg`, `effectiveThickness`, `resolveHit`, `zoneFromLocalNormal`, `partFromNames` |
+| `logic/turret.js` | `smoothTurn`: 포탑·포의 각속도를 가속·감속하며 목표로 (최고 속도, 미리 감속) |
 | `logic/liner.js` | `createLiner`, `applyLinerDamage` (구역별 체력, 취약화, 백기) |
 | `game/input.js` | 키보드·마우스 상태, 포인터 잠금 (막히면 끌기·방향키로 대체) |
 | `game/world.js` | 땅, 빛, 마을, 바위, 숲. 충돌 상자(`colliders`)와 탄 판정 물체(`solids`) |

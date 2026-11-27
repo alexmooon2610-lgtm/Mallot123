@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { impactAngleDeg, effectiveThickness, resolveHit, zoneFromLocalNormal, partFromNames } from '../logic/armor.js';
 import { createLiner, applyLinerDamage } from '../logic/liner.js';
+import { smoothTurn } from '../logic/turret.js';
 import { GAME } from '../data/tanks.js';
 
 const near = (a, b, eps = 0.01) => assert.ok(Math.abs(a - b) < eps, `${a} != ${b}`);
@@ -53,4 +54,20 @@ test('라이너: 같은 구역을 다시 맞으면 피해가 커지고, 0이면 
   assert.equal(r.remaining, 0);
   assert.equal(r.whiteFlag, true);
   assert.equal(l.zones.front, 100);
+});
+
+test('포탑 선회: 최고 속도를 넘지 않고, 가속은 부드럽고, 목표에서 지나치지 않고 멈춤', () => {
+  const D = Math.PI / 180, max = 14 * D, acc = 18 * D, dt = 1 / 60;
+  let yaw = 0, vel = 0, maxSeen = 0, maxJump = 0;
+  const target = 90 * D;
+  for (let i = 0; i < 60 * 12; i++) {
+    const nv = smoothTurn(vel, target - yaw, max, acc, dt);
+    maxJump = Math.max(maxJump, Math.abs(nv - vel));
+    vel = nv; yaw += vel * dt;
+    maxSeen = Math.max(maxSeen, Math.abs(vel));
+  }
+  assert.ok(maxSeen <= max + 1e-9);
+  assert.ok(maxJump <= acc * dt + 1e-9);
+  assert.ok(Math.abs(yaw - target) < 0.2 * D, `멈춘 위치 ${yaw / D}°`);
+  assert.ok(Math.abs(vel) < 0.5 * D);
 });

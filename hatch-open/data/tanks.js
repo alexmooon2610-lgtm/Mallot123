@@ -33,13 +33,15 @@ export const TANKS = {
       reverseKmh: 12,     // 임시
       accel: 3.0,         // 임시 (m/s²)
       hullTurnDeg: 32,    // 임시 (도/초)
-      turretTraverseDeg: 22, // 임시 (도/초). 선회 방식: 전기식(발전기)
+      turretTraverseDeg: 14, // 임시 (도/초). 선회 방식: 전기식(발전기)
+      turretAccelDeg: 18,    // 임시 (도/초²). 클수록 빨리 붙고 빨리 멈춤
       traverseType: '보조동력', // 확인 필요 (기획 메모 예시)
     },
     gun: {
       name: '7.5 cm KwK 40 L/43',  // 출처: 3D 모델 사양서
       caliber: 75,
       elevMin: -8, elevMax: 20,    // 출처: 3D 모델 사양서
+      elevSpeedDeg: 6, elevAccelDeg: 14, // 임시: 포 부앙 속도·가속
       reloadSec: 6.0,              // 임시
       shells: {
         AP: { pen: 90, velocity: 740, damage: 40 }, // 임시
@@ -65,13 +67,15 @@ export const TANKS = {
       reverseKmh: 12,     // 임시
       accel: 3.2,         // 임시
       hullTurnDeg: 34,    // 임시
-      turretTraverseDeg: 24, // 임시. 선회 방식: 전기식(출처: 1941년형)
+      turretTraverseDeg: 16, // 임시. 선회 방식: 전기식(출처: 1941년형)
+      turretAccelDeg: 18,    // 임시
       traverseType: '주엔진 연동', // 확인 필요
     },
     gun: {
       name: '76.2 mm F-34',       // 출처
       caliber: 76.2,
       elevMin: -5, elevMax: 30,   // 출처: 3D 모델 사양서
+      elevSpeedDeg: 6, elevAccelDeg: 14, // 임시
       reloadSec: 6.5,             // 임시
       shells: {
         AP: { pen: 70, velocity: 660, damage: 40 }, // 임시

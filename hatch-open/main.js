@@ -11,7 +11,7 @@ import { CameraRig } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Hud } from './game/hud.js';
 
-export const VERSION = '0.0.1';
+export const VERSION = '0.0.2';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -58,7 +58,7 @@ async function setup() {
   player = new Tank({ data: TANKS.pz4g, model: pz4.clone(true), team: 'ally', label: '플레이어' });
   tanks.push(player);
 
-  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.1)
+  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.2)
   const targets = [
     { x: 25, z: -150, ry: Math.PI, cmd: false },         // 정면을 보여줌
     { x: -70, z: -115, ry: -Math.PI / 2, cmd: false },   // 측면을 보여줌

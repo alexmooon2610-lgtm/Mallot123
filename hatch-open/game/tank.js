@@ -3,9 +3,12 @@
 import * as THREE from 'three';
 import { GAME } from '../data/tanks.js';
 import { createLiner } from '../logic/liner.js';
+import { smoothTurn } from '../logic/turret.js';
 
 const KMH = 1 / 3.6;
 const DEG = Math.PI / 180;
+
+
 
 export class Tank {
   constructor({ data, model, team, isCommand = false, label = '' }) {
@@ -25,7 +28,9 @@ export class Tank {
     this.turret = model.getObjectByName('turret');
     this.gun = this.turret.getObjectByName('gun');
     this.turretYaw = 0;
+    this.turretVel = 0; // 포탑 각속도 (rad/s)
     this.gunPitch = 0;
+    this.gunVel = 0;
 
     // 포구 위치: 포신 메시의 가장 앞(−Z) 끝, gun 기준 좌표
     const barrel = this.gun.getObjectByName('gun_barrel');
@@ -116,29 +121,27 @@ export class Tank {
     return Math.abs(p.x) > 395 || Math.abs(p.z) > 395;
   }
 
-  // 월드 좌표 목표점으로 포탑과 포를 돌린다 (선회 속도·부앙 한계 안에서).
+  // 월드 좌표 목표점으로 포탑과 포를 돌린다.
+  // 실제 포탑처럼: 각속도에 가속·감속이 있고, 최고 선회 속도를 넘지 않으며, 목표에 가까우면 부드럽게 멈춘다.
   aimAt(point, dt) {
     if (!this.alive) return;
     const g = this.data.gun, m = this.data.mobility;
-    // 포탑 선회: 차체 기준 방향
+
+    // 포탑 선회 (차체 기준)
     const local = this.root.worldToLocal(point.clone());
     const tp = this.turret.position;
-    const dx = local.x - tp.x, dz = local.z - tp.z;
-    const wantYaw = Math.atan2(-dx, -dz);
-    let diff = wantYaw - this.turretYaw;
-    diff = Math.atan2(Math.sin(diff), Math.cos(diff));
-    const maxStep = m.turretTraverseDeg * DEG * dt;
-    this.turretYaw += Math.max(-maxStep, Math.min(maxStep, diff));
+    const wantYaw = Math.atan2(-(local.x - tp.x), -(local.z - tp.z));
+    const diff = Math.atan2(Math.sin(wantYaw - this.turretYaw), Math.cos(wantYaw - this.turretYaw));
+    this.turretVel = smoothTurn(this.turretVel, diff, m.turretTraverseDeg * DEG, m.turretAccelDeg * DEG, dt);
+    this.turretYaw += this.turretVel * dt;
     this.turret.rotation.y = this.turretYaw;
 
-    // 포 부앙: 포탑 기준
+    // 포 부앙 (포탑 기준)
     this.turret.updateMatrixWorld(true);
     const tl = this.turret.worldToLocal(point.clone()).sub(this.gun.position);
-    const wantPitch = Math.atan2(tl.y, Math.hypot(tl.x, tl.z));
-    const clamped = Math.max(g.elevMin * DEG, Math.min(g.elevMax * DEG, wantPitch));
-    const pd = clamped - this.gunPitch;
-    const pStep = 12 * DEG * dt; // 임시: 부앙 속도 12°/s
-    this.gunPitch += Math.max(-pStep, Math.min(pStep, pd));
+    const wantPitch = Math.max(g.elevMin * DEG, Math.min(g.elevMax * DEG, Math.atan2(tl.y, Math.hypot(tl.x, tl.z))));
+    this.gunVel = smoothTurn(this.gunVel, wantPitch - this.gunPitch, g.elevSpeedDeg * DEG, g.elevAccelDeg * DEG, dt);
+    this.gunPitch = Math.max(g.elevMin * DEG, Math.min(g.elevMax * DEG, this.gunPitch + this.gunVel * dt));
     this.gun.rotation.x = this.gunPitch;
   }
 
