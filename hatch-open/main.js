@@ -1,0 +1,202 @@
+// 땅크 (가제) 시제 — 시작점. 각 기능은 game/, 판정은 logic/, 수치는 data/ 에 있다.
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { TANKS } from './data/tanks.js';
+import { Input } from './game/input.js';
+import { buildWorld } from './game/world.js';
+import { Tank } from './game/tank.js';
+import { Projectiles } from './game/projectiles.js';
+import { resolveTankHit } from './game/combat.js';
+import { CameraRig } from './game/camera.js';
+import { Effects } from './game/effects.js';
+import { Hud } from './game/hud.js';
+
+export const VERSION = '0.0.1';
+
+const canvas = document.getElementById('game');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(60, 1, 0.1, 2000);
+const world = buildWorld(scene);
+const input = new Input(canvas);
+const rig = new CameraRig(camera);
+const fx = new Effects(scene);
+const hud = new Hud();
+const shells = new Projectiles(scene);
+
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+addEventListener('resize', resize);
+resize();
+
+// ---------- 모델 불러오기 ----------
+const loader = new GLTFLoader();
+const loadModel = (url) => new Promise((ok, fail) => loader.load(url, (g) => ok(g.scene), undefined, fail));
+
+const tanks = [];
+let player = null;
+let started = false;
+let finished = false;
+
+async function setup() {
+  const [pz4, t34] = await Promise.all([loadModel(TANKS.pz4g.model), loadModel(TANKS.t34_1942.model)]);
+
+  player = new Tank({ data: TANKS.pz4g, model: pz4.clone(true), team: 'ally', label: '플레이어' });
+  tanks.push(player);
+
+  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.1)
+  const targets = [
+    { x: 25, z: -150, ry: Math.PI, cmd: false },         // 정면을 보여줌
+    { x: -70, z: -115, ry: -Math.PI / 2, cmd: false },   // 측면을 보여줌
+    { x: 55, z: -230, ry: 0.25, cmd: true },              // 지휘차, 후면 쪽을 보여줌
+  ];
+  for (const t of targets) {
+    const e = new Tank({ data: TANKS.t34_1942, model: t34.clone(true), team: 'enemy', isCommand: t.cmd });
+    e.root.position.set(t.x, 0, t.z);
+    e.root.rotation.y = t.ry;
+    tanks.push(e);
+  }
+  for (const t of tanks) scene.add(t.root);
+  hud.roster(tanks);
+  document.getElementById('loading').textContent = '클릭해서 시작';
+  document.getElementById('title').classList.add('ready');
+}
+
+// ---------- 표적 목록 ----------
+const meshesOf = (t) => {
+  const out = [];
+  t.root.traverse((o) => { if (o.isMesh) out.push(o); });
+  return out;
+};
+let tankMeshCache = null;
+function shotTargets(owner) {
+  if (!tankMeshCache) tankMeshCache = new Map(tanks.map((t) => [t, meshesOf(t)]));
+  const out = [...world.solids];
+  for (const [t, ms] of tankMeshCache) if (t !== owner) out.push(...ms);
+  return out;
+}
+
+// ---------- 시작 화면 ----------
+const splash = document.getElementById('splash');
+const title = document.getElementById('title');
+setTimeout(() => { splash.classList.add('gone'); title.style.display = 'grid'; }, 2600);
+title.addEventListener('click', () => {
+  if (!player) return;
+  title.style.display = 'none';
+  started = true;
+  fx.startAudio();
+  input.requestLock();
+  hud.toast(`시제 ${VERSION} · 4호 전차 G형 출격. 표적 T-34 세 대, 깃발 달린 지휘차를 노려라.`, 'info');
+});
+document.getElementById('help-toggle').addEventListener('click', () => document.getElementById('help').classList.toggle('open'));
+
+// ---------- 사격 ----------
+function onShellHit(p, hit, seg) {
+  const tank = hit.object.userData.tank;
+  const dir = seg.normalize();
+  if (!tank) {
+    fx.impact(hit.point, 'ground');
+    return;
+  }
+  if (!tank.alive) { fx.impact(hit.point, 'nonpen'); return; }
+  const r = resolveTankHit(tank, hit, dir, p);
+  fx.impact(hit.point, r.result === 'pen' ? 'pen' : r.result === 'ricochet' ? 'ricochet' : 'nonpen');
+  fx.boom(0.35, 160);
+  if (p.owner === player) hud.hitReport(r);
+  if (r.whiteFlag) {
+    hud.roster(tanks);
+    if (tank.isCommand && tank.team === 'enemy' && !finished) {
+      finished = true;
+      hud.showBanner('승리! 적 지휘차 백기');
+    }
+  }
+}
+
+// ---------- 게임 루프 ----------
+const clock = new THREE.Clock();
+const ndc = new THREE.Vector3();
+const gunRaycaster = new THREE.Raycaster();
+
+function frame() {
+  const dt = Math.min(clock.getDelta(), 0.05);
+
+  if (player && started) {
+    // 시점
+    rig.look(input.mouse.dx, input.mouse.dy);
+    // 마우스 잠금이 안 될 때를 위한 방향키 시점 조작
+    const kx = (input.down('ArrowRight') ? 1 : 0) - (input.down('ArrowLeft') ? 1 : 0);
+    const ky = (input.down('ArrowDown') ? 1 : 0) - (input.down('ArrowUp') ? 1 : 0);
+    if (kx || ky) rig.look(kx * 600 * dt, ky * 300 * dt);
+    const sight = input.mouse.right || input.down('ShiftLeft') || input.down('ShiftRight');
+    rig.mode = sight ? 'sight' : 'third';
+    hud.setSight(sight);
+
+    // 조종
+    const throttle = (input.down('KeyW') ? 1 : 0) - (input.down('KeyS') ? 1 : 0);
+    const steer = (input.down('KeyA') ? 1 : 0) - (input.down('KeyD') ? 1 : 0);
+    player.drive(dt, throttle, steer, world.colliders, tanks);
+
+    // 탄 교체 (다음 탄부터)
+    if (input.hit('Digit1')) { player.selectNext('AP'); hud.toast('다음 탄: 철갑탄 (AP)', 'info'); }
+    if (input.hit('Digit2')) { player.selectNext('HE'); hud.toast('다음 탄: 고폭탄 (HE)', 'info'); }
+    if (input.hit('KeyH')) document.getElementById('help').classList.toggle('open');
+
+    // 카메라 → 조준점 → 포탑
+    rig.update(player, world.solids);
+    const aim = rig.aimPoint(shotTargets(player));
+    player.aimAt(aim, dt);
+    player.updateReload(dt);
+
+    // 발사
+    if (input.mouse.leftPressed || input.hit('Space')) {
+      const shot = player.fire();
+      if (shot) {
+        shells.spawn(shot);
+        fx.muzzle(shot.pos, shot.dir);
+      }
+    }
+
+    // 포가 실제로 가리키는 곳 표시
+    const gr = player.gunRay();
+    gunRaycaster.set(gr.pos, gr.dir);
+    gunRaycaster.far = 1200;
+    const gh = gunRaycaster.intersectObjects(shotTargets(player), false)[0];
+    const gp = gh ? gh.point : gr.pos.clone().addScaledVector(gr.dir, 1000);
+    ndc.copy(gp).project(camera);
+    hud.gunMarker(ndc.z < 1 ? { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight } : null);
+
+    // 그림자 범위를 플레이어 따라가게
+    world.sun.position.copy(player.root.position).add(new THREE.Vector3(80, 120, 40));
+    world.sun.target.position.copy(player.root.position);
+
+    hud.status(player);
+  } else if (player) {
+    // 시작 전: 천천히 도는 카메라
+    rig.yaw += dt * 0.15;
+    rig.update(player, world.solids);
+  }
+
+  shells.update(dt, shotTargets, onShellHit);
+  fx.update(dt);
+  input.endFrame();
+  renderer.render(scene, camera);
+  requestAnimationFrame(frame);
+}
+
+setup().catch((e) => {
+  document.getElementById('loading').textContent = '모델을 불러오지 못했어요: ' + e.message;
+  console.error(e);
+});
+requestAnimationFrame(frame);
+
+// 자동 시험용 (헤드리스 브라우저에서 상태 확인)
+window.__ttangk = { VERSION, tanks: () => tanks, player: () => player, rig, input, start: () => title.click() };

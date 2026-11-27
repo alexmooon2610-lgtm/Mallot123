@@ -1,0 +1,58 @@
+// 탄이 전차에 맞았을 때: 부위·구역을 찾고 logic/ 의 판정 함수로 결과를 낸다.
+import * as THREE from 'three';
+import { GAME } from '../data/tanks.js';
+import { impactAngleDeg, resolveHit, zoneFromLocalNormal, partFromNames } from '../logic/armor.js';
+import { applyLinerDamage } from '../logic/liner.js';
+
+const nm = new THREE.Matrix3();
+
+// 맞은 메시에서 전차 모델 꼭대기까지 노드 이름을 모은다.
+function namesUp(obj, stop) {
+  const names = [];
+  for (let o = obj; o && o !== stop; o = o.parent) names.push(o.name || '');
+  return names;
+}
+
+// hit: Three.js 교차 결과, dir: 탄의 진행 방향(월드)
+export function resolveTankHit(tank, hit, dir, projectile) {
+  const names = namesUp(hit.object, tank.root);
+  const { part, side } = partFromNames(names);
+
+  // 맞은 면의 월드 법선
+  const n = hit.face.normal.clone().applyMatrix3(nm.getNormalMatrix(hit.object.matrixWorld)).normalize();
+  // 구역은 포탑 부위면 포탑 기준, 아니면 차체 기준으로 잰다
+  const frame = part === 'turret' || part === 'mantlet' ? tank.turret : tank.root;
+  const q = new THREE.Quaternion();
+  frame.getWorldQuaternion(q);
+  const localN = n.clone().applyQuaternion(q.invert());
+  const zone = zoneFromLocalNormal(localN);
+  const angleDeg = impactAngleDeg(dir, n);
+
+  const out = { tank, part, zone, angleDeg, type: projectile.type };
+
+  // 궤도·관측창: 부위 고장 (탄은 여기서 멈추고 라이너 피해 없음, 0.0.1 단순화)
+  if (part === 'track') {
+    tank.tracks[side] = false;
+    return { ...out, result: 'module', module: side === 'L' ? '왼쪽 궤도 끊어짐' : '오른쪽 궤도 끊어짐' };
+  }
+  if (part === 'vision') {
+    tank.vision = false;
+    return { ...out, result: 'module', module: '관측창 파손' };
+  }
+
+  const a = tank.data.armor;
+  const thickness = part === 'mantlet' ? a.mantlet : part === 'turret' ? a.turret[zone] : a.hull[zone];
+  const shooter = projectile.owner.data.gun;
+  const r = resolveHit({
+    thickness, angleDeg, penetration: projectile.shell.pen, caliber: shooter.caliber, rules: GAME,
+  });
+  const res = { ...out, thickness, effective: r.effective, pen: projectile.shell.pen, result: r.result };
+
+  if (r.result === 'pen') {
+    const linerZone = part === 'mantlet' ? 'front' : zone;
+    const d = applyLinerDamage(tank.liner, linerZone, projectile.shell.damage, GAME.vulnerabilityStep);
+    Object.assign(res, { damage: d.damage, remaining: d.remaining, mult: d.mult, linerZone });
+    if (d.whiteFlag) { tank.raiseWhiteFlag(); res.whiteFlag = true; }
+  }
+  return res;
+}
