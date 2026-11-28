@@ -71,3 +71,28 @@ test('포탑 선회: 최고 속도를 넘지 않고, 가속은 부드럽고, 목
   assert.ok(Math.abs(yaw - target) < 0.2 * D, `멈춘 위치 ${yaw / D}°`);
   assert.ok(Math.abs(vel) < 0.5 * D);
 });
+
+import { stepSpeed, approach, stepSpring } from '../logic/motion.js';
+
+test('관성: 페달을 떼면 천천히 서고, 반대로 밟으면 더 빨리 선다', () => {
+  const p = { vmax: 16, vrev: 5, accel: 3, brake: 6, coast: 1.2 };
+  let coast = 10, brake = 10;
+  for (let i = 0; i < 60; i++) { coast = stepSpeed(coast, 0, p, 1 / 60); brake = stepSpeed(brake, -1, p, 1 / 60); }
+  near(coast, 8.8);   // 1초 동안 1.2 m/s만 줄어듦
+  near(brake, 4.0);   // 1초 동안 6 m/s 줄어듦
+  let v = 0;
+  for (let i = 0; i < 600; i++) v = stepSpeed(v, 1, p, 1 / 60);
+  near(v, 16);        // 최고 속도를 넘지 않음
+});
+
+test('선회 관성: 각속도가 한 번에 바뀌지 않음', () => {
+  near(approach(0, 1, 2, 0.1), 0.2);
+  near(approach(0.9, 1, 2, 0.1), 1);
+});
+
+test('출렁임: 목표로 가다가 지나쳤다 돌아오고(흔들림), 결국 멈춤', () => {
+  let x = 0.05, v = 0, minX = 1;
+  for (let i = 0; i < 600; i++) { [x, v] = stepSpring(x, v, 0, 40, 4, 1 / 60); minX = Math.min(minX, x); }
+  assert.ok(minX < -0.005, '한 번은 반대쪽으로 넘어가야 함');
+  assert.ok(Math.abs(x) < 1e-3 && Math.abs(v) < 1e-2);
+});

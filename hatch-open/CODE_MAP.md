@@ -26,10 +26,13 @@
 | `data/tanks.js` | `GAME`(공통 규칙 수치), `SHELLS`, `TANKS`(4호 G형, T-34 1942) |
 | `logic/armor.js` | `impactAngleDeg`, `effectiveThickness`, `resolveHit`, `zoneFromLocalNormal`, `partFromNames` |
 | `logic/turret.js` | `smoothTurn`: 포탑·포의 각속도를 가속·감속하며 목표로 (최고 속도, 미리 감속) |
+| `logic/motion.js` | `stepSpeed`(가속·관성·제동), `approach`(선회 관성), `stepSpring`(차체 출렁임) |
 | `logic/liner.js` | `createLiner`, `applyLinerDamage` (구역별 체력, 취약화, 백기) |
 | `game/input.js` | 키보드·마우스 상태, 포인터 잠금 (막히면 끌기·방향키로 대체) |
 | `game/world.js` | 땅, 빛, 마을, 바위, 숲. 충돌 상자(`colliders`)와 탄 판정 물체(`solids`) |
-| `game/tank.js` | `Tank`: 이동, 충돌, 포탑·포 조준(선회 속도·부앙 한계), 자동 장전, 탄 교체, 백기·지휘차 깃발 |
+| `game/tank.js` | `Tank`: 이동(관성), 충돌, 차체 출렁임·진동, 매연·궤도 먼지·자국, 포탑·포 조준(선회 속도·부앙 한계), 자동 장전, 탄 교체, 백기·지휘차 깃발 |
+| `game/particles.js` | 연기·먼지 입자 (스프라이트 풀) |
+| `game/trackmarks.js` | 궤도 자국 (땅에 찍는 사각형, 링 버퍼 4000개) |
 | `game/projectiles.js` | 포탄 비행(중력)과 선분 충돌 검사 |
 | `game/combat.js` | 맞은 메시 → 부위·구역·입사각 → `logic/` 판정 → 라이너 피해·부위 고장 |
 | `game/camera.js` | 3인칭 / 포수 조준기 시점, 화면 가운데 조준점 |

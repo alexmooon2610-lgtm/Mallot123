@@ -32,6 +32,9 @@ export const TANKS = {
       maxSpeedKmh: 40,    // 출처: 4호 H형 38~42 km/h의 중간값
       reverseKmh: 12,     // 임시
       accel: 3.0,         // 임시 (m/s²)
+      brakeDecel: 6.0,    // 임시: 반대로 밟을 때 감속 (m/s²)
+      coastDecel: 1.3,    // 임시: 페달 뗐을 때 관성 감속 (m/s²)
+      hullTurnAccelDeg: 45, // 임시: 차체 선회 각가속도 (도/초²)
       hullTurnDeg: 32,    // 임시 (도/초)
       turretTraverseDeg: 14, // 임시 (도/초). 선회 방식: 전기식(발전기)
       turretAccelDeg: 18,    // 임시 (도/초²). 클수록 빨리 붙고 빨리 멈춤
@@ -66,6 +69,9 @@ export const TANKS = {
       maxSpeedKmh: 53,    // 출처
       reverseKmh: 12,     // 임시
       accel: 3.2,         // 임시
+      brakeDecel: 6.0,    // 임시
+      coastDecel: 1.3,    // 임시
+      hullTurnAccelDeg: 45, // 임시
       hullTurnDeg: 34,    // 임시
       turretTraverseDeg: 16, // 임시. 선회 방식: 전기식(출처: 1941년형)
       turretAccelDeg: 18,    // 임시

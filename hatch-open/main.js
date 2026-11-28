@@ -10,8 +10,10 @@ import { resolveTankHit } from './game/combat.js';
 import { CameraRig } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Hud } from './game/hud.js';
+import { Particles } from './game/particles.js';
+import { TrackMarks } from './game/trackmarks.js';
 
-export const VERSION = '0.0.4';
+export const VERSION = '0.0.5';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -28,6 +30,8 @@ const rig = new CameraRig(camera);
 const fx = new Effects(scene);
 const hud = new Hud();
 const shells = new Projectiles(scene);
+const particles = new Particles(scene);
+const marks = new TrackMarks(scene);
 
 function resize() {
   const w = innerWidth, h = innerHeight;
@@ -58,7 +62,7 @@ async function setup() {
   player = new Tank({ data: TANKS.pz4g, model: pz4.clone(true), team: 'ally', label: '플레이어' });
   tanks.push(player);
 
-  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.4)
+  // 시험용 표적 T-34 세 대 (움직이지 않음)
   const targets = [
     { x: 25, z: -150, ry: Math.PI, cmd: false },         // 정면을 보여줌
     { x: -70, z: -115, ry: -Math.PI / 2, cmd: false },   // 측면을 보여줌
@@ -198,6 +202,12 @@ function frame() {
     rig.update(player, world.solids);
   }
 
+  // 모든 전차: 차체 출렁임, 매연, 궤도 먼지·자국
+  for (const t of tanks) {
+    t.updateBody(dt);
+    t.emitEffects(dt, particles, marks);
+  }
+  particles.update(dt);
   shells.update(dt, shotTargets, onShellHit);
   fx.update(dt);
   input.endFrame();

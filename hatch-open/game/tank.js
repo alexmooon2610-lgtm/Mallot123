@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { GAME } from '../data/tanks.js';
 import { createLiner } from '../logic/liner.js';
 import { smoothTurn } from '../logic/turret.js';
+import { stepSpeed, approach, stepSpring } from '../logic/motion.js';
 
 const KMH = 1 / 3.6;
 const DEG = Math.PI / 180;
@@ -51,12 +52,121 @@ export class Tank {
     this.reloadLeft = 0;
     this.radius = 3.0; // 충돌용 원 반지름 (m)
 
+    // 달리는 느낌용 상태 (0.0.5)
+    this.turnVel = 0;            // 차체 선회 각속도 (rad/s)
+    this.throttle = 0;
+    this.accelNow = 0;           // 이번 프레임 가속도 (m/s²)
+    this.pitch = 0; this.pitchVel = 0; // 차체 앞뒤 출렁임
+    this.roll = 0; this.rollVel = 0;   // 차체 좌우 기울어짐
+    this.clock = Math.random() * 10;
+    this.markDist = 0;
+    this.exhaustAcc = 0; this.dustAcc = 0;
+    this.layoutFromModel();
+
     if (isCommand) this.addCommandFlag();
     this.whiteFlag = null;
   }
 
   get alive() { return !this.liner.whiteFlag; }
   get mobile() { return this.tracks.L && this.tracks.R; }
+
+  // 모델 크기에서 궤도·배기구 위치를 잰다 (전차 기준 좌표)
+  layoutFromModel() {
+    this.model.updateMatrixWorld(true);
+    const inRoot = (obj) => {
+      const b = new THREE.Box3().setFromObject(obj);
+      const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
+      return b.applyMatrix4(inv);
+    };
+    const all = inRoot(this.model);
+    const tl = this.model.getObjectByName('track_L'), tr = this.model.getObjectByName('track_R');
+    const bl = tl ? inRoot(tl) : null, br = tr ? inRoot(tr) : null;
+    this.tracks3d = [bl, br].filter(Boolean).map((b) => ({
+      x: (b.min.x + b.max.x) / 2, width: b.max.x - b.min.x,
+      front: b.min.z, rear: b.max.z, mid: (b.min.z + b.max.z) / 2,
+    }));
+    this.trackGauge = this.tracks3d.length === 2 ? Math.abs(this.tracks3d[0].x - this.tracks3d[1].x) : 2.4;
+    // 배기구: 차체 뒤쪽 위 (임시 위치, 전차공장 모델에 배기구 노드가 생기면 그걸 쓸 것)
+    const y = all.min.y + (all.max.y - all.min.y) * 0.42;
+    this.exhausts = [new THREE.Vector3(-0.35, y, all.max.z - 0.25), new THREE.Vector3(0.35, y, all.max.z - 0.25)];
+  }
+
+  // 차체 출렁임·흔들림 (모델에만 적용, 전차 위치에는 영향 없음)
+  updateBody(dt) {
+    this.clock += dt;
+    const sp = Math.abs(this.speed);
+    // 가속하면 앞이 들리고(뒤가 주저앉음), 감속하면 앞이 숙여짐. 멈춘 뒤 몇 번 출렁이다 선다
+    const pitchTarget = Math.max(-0.045, Math.min(0.045, this.accelNow * 0.011));
+    [this.pitch, this.pitchVel] = stepSpring(this.pitch, this.pitchVel, pitchTarget, 38, 3.2, dt);
+    // 달리면서 선회하면 바깥쪽으로 기울어짐
+    const rollTarget = Math.max(-0.035, Math.min(0.035, -this.speed * this.turnVel * 0.012));
+    [this.roll, this.rollVel] = stepSpring(this.roll, this.rollVel, rollTarget, 30, 4, dt);
+    // 엔진 진동 + 주행 진동
+    const amp = (this.alive ? 0.004 : 0) + 0.018 * Math.min(1, sp / 8);
+    const t = this.clock;
+    const bob = amp * (Math.sin(t * 23) * 0.6 + Math.sin(t * 37 + 1.3) * 0.4);
+    const jit = amp * 0.35 * Math.sin(t * 29 + 0.7);
+    this.model.position.y = bob;
+    this.model.rotation.x = this.pitch + jit * 0.5;
+    this.model.rotation.z = this.roll + jit * 0.3;
+  }
+
+  // 매연, 궤도 먼지, 궤도 자국
+  emitEffects(dt, particles, marks) {
+    const sp = Math.abs(this.speed);
+    const yaw = this.root.rotation.y;
+    const back = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
+    const rnd = (a) => (Math.random() - 0.5) * a;
+
+    if (this.alive) {
+      // 매연: 가속할 때 짙고 많이, 공회전은 옅게
+      const accelerating = this.throttle !== 0 && Math.abs(this.accelNow) > 0.3;
+      const rate = accelerating ? 26 : 5 + sp * 0.8;
+      this.exhaustAcc += rate * dt;
+      while (this.exhaustAcc >= 1) {
+        this.exhaustAcc -= 1;
+        const e = this.exhausts[Math.random() < 0.5 ? 0 : 1].clone();
+        this.model.localToWorld(e);
+        particles.spawn({
+          pos: e,
+          vel: new THREE.Vector3(rnd(0.6), 1.1 + Math.random() * 0.8, rnd(0.6)).addScaledVector(back, 0.8 + sp * 0.15),
+          size: accelerating ? 0.45 : 0.3, grow: accelerating ? 2.6 : 1.6, life: accelerating ? 2.4 : 1.6,
+          color: accelerating ? '#4a4844' : '#8d8a84', opacity: accelerating ? 0.55 : 0.28, drag: 0.9, rise: 0.35,
+        });
+      }
+    }
+
+    // 궤도 먼지: 빠를수록 많이. 제자리 선회 때도 조금
+    const turnSpeed = Math.abs(this.turnVel) * this.trackGauge * 0.5;
+    const dustRate = (sp > 0.8 ? sp * 2.2 : 0) + (turnSpeed > 0.4 ? turnSpeed * 3 : 0);
+    this.dustAcc += dustRate * dt;
+    while (this.dustAcc >= 1) {
+      this.dustAcc -= 1;
+      for (const tr of this.tracks3d) {
+        const z = this.speed >= 0 ? tr.rear : tr.front;
+        const p = new THREE.Vector3(tr.x + rnd(tr.width), 0.25, z);
+        this.root.localToWorld(p);
+        particles.spawn({
+          pos: p,
+          vel: new THREE.Vector3(rnd(1.2), 0.6 + Math.random() * 0.8, rnd(1.2)).addScaledVector(back, Math.sign(this.speed || 1) * (0.5 + sp * 0.12)),
+          size: 0.6, grow: 2.8 + sp * 0.08, life: 1.6 + Math.random() * 0.8,
+          color: '#a3926f', opacity: 0.34, drag: 1.4, rise: 0.1,
+        });
+      }
+    }
+
+    // 궤도 자국: 일정 거리마다 양쪽 궤도 아래에 찍음
+    this.markDist += (sp + turnSpeed) * dt;
+    const step = 0.55;
+    while (this.markDist >= step) {
+      this.markDist -= step;
+      for (const tr of this.tracks3d) {
+        const p = new THREE.Vector3(tr.x, 0, tr.mid);
+        this.root.localToWorld(p);
+        marks.stamp(p, yaw, tr.width * 0.95, step * 1.15);
+      }
+    }
+  }
 
   addCommandFlag() {
     // 지휘차 표시: 포탑 위 작은 붉은 깃발
@@ -82,26 +192,31 @@ export class Tank {
   }
 
   // 조종: throttle −1~1 (W/S), steer −1~1 (A/D, +가 왼쪽)
+  // 0.0.5: 관성 — 페달을 떼면 미끄러지듯 천천히 서고, 선회도 서서히 붙고 서서히 멈춘다.
   drive(dt, throttle, steer, colliders, others) {
     const m = this.data.mobility;
-    if (!this.alive) { this.speed = 0; return; }
-    const vmax = m.maxSpeedKmh * KMH * GAME.speedScale;
-    const vrev = m.reverseKmh * KMH * GAME.speedScale;
-    let target = throttle > 0 ? throttle * vmax : throttle * vrev;
-    if (!this.mobile) target = 0; // 궤도가 끊기면 전진·후진 불가 (제자리 회전만)
-    const a = m.accel * (Math.sign(target - this.speed) !== Math.sign(this.speed) && this.speed !== 0 ? 2 : 1);
-    const dv = target - this.speed;
-    this.speed += Math.sign(dv) * Math.min(Math.abs(dv), a * dt);
+    if (!this.alive) { throttle = 0; steer = 0; }
+    if (!this.mobile) throttle = 0; // 궤도가 끊기면 전진·후진 불가 (제자리 회전만)
+    this.throttle = throttle;
+    const prevSpeed = this.speed;
+    this.speed = stepSpeed(this.speed, throttle, {
+      vmax: m.maxSpeedKmh * KMH * GAME.speedScale,
+      vrev: m.reverseKmh * KMH * GAME.speedScale,
+      accel: m.accel, brake: m.brakeDecel, coast: m.coastDecel,
+    }, dt);
+    this.accelNow = (this.speed - prevSpeed) / Math.max(dt, 1e-4);
 
     // 선회: 정지 상태에서도 제자리 회전 가능. 후진 중에는 조향 반대.
-    const turn = m.hullTurnDeg * DEG * steer * (this.speed < -0.1 ? -1 : 1);
-    this.root.rotation.y += turn * dt;
+    const wantTurn = m.hullTurnDeg * DEG * steer * (this.speed < -0.1 ? -1 : 1);
+    this.turnVel = approach(this.turnVel, wantTurn, m.hullTurnAccelDeg * DEG, dt);
+    this.root.rotation.y += this.turnVel * dt;
 
     const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.root.rotation.y);
     const prev = this.root.position.clone();
     this.root.position.addScaledVector(fwd, this.speed * dt);
     if (this.collides(colliders, others)) {
       this.root.position.copy(prev);
+      this.pitchVel += -Math.sign(this.speed) * Math.min(0.6, Math.abs(this.speed) * 0.08); // 부딪히면 쿵
       this.speed *= -0.2;
     }
   }
@@ -174,6 +289,8 @@ export class Tank {
     const shell = this.data.gun.shells[type];
     this.loadedType = null;
     this.loadingType = this.nextType;
+    this.pitchVel += 0.22; // 발사 반동으로 차체가 출렁
+    this.rollVel += Math.sin(this.turretYaw) * 0.12;
     this.reloadLeft = this.data.gun.reloadSec;
     return { pos, dir, type, shell, owner: this };
   }
