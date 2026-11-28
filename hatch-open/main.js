@@ -11,7 +11,7 @@ import { CameraRig } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Hud } from './game/hud.js';
 
-export const VERSION = '0.0.3';
+export const VERSION = '0.0.4';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -58,7 +58,7 @@ async function setup() {
   player = new Tank({ data: TANKS.pz4g, model: pz4.clone(true), team: 'ally', label: '플레이어' });
   tanks.push(player);
 
-  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.3)
+  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.4)
   const targets = [
     { x: 25, z: -150, ry: Math.PI, cmd: false },         // 정면을 보여줌
     { x: -70, z: -115, ry: -Math.PI / 2, cmd: false },   // 측면을 보여줌
@@ -173,23 +173,19 @@ function frame() {
       }
     }
 
-    // 화면 표시: 3인칭에서는 노란 점 = 포가 실제로 가리키는 곳,
-    // 조준기에서는 화면 가운데가 곧 포이므로 둥근 테 = 돌리고 있는 목표 방향
-    let mark;
+    // 화면 표시: 3인칭에서는 노란 점 = 포가 실제로 가리키는 곳.
+    // 조준기에서는 십자선만 (화면 가운데가 곧 포). 0.0.4: 목표 방향 노란 테 없앰
     if (sight) {
-      mark = aim;
+      hud.gunMarker(null);
     } else {
       const gr = player.gunRay();
       gunRaycaster.set(gr.pos, gr.dir);
       gunRaycaster.far = 1200;
       const gh = gunRaycaster.intersectObjects(shotTargets(player), false)[0];
-      mark = gh ? gh.point : gr.pos.clone().addScaledVector(gr.dir, 1000);
+      const mark = gh ? gh.point : gr.pos.clone().addScaledVector(gr.dir, 1000);
+      ndc.copy(mark).project(camera);
+      hud.gunMarker(ndc.z < 1 ? { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight } : null);
     }
-    ndc.copy(mark).project(camera);
-    const onScreen = ndc.z < 1 ? { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight } : null;
-    // 조준기에서 목표와 포가 거의 일치하면 테를 숨김
-    const settled = sight && onScreen && Math.hypot(onScreen.x - innerWidth / 2, onScreen.y - innerHeight / 2) < 3;
-    hud.gunMarker(settled ? null : onScreen, sight);
 
     // 그림자 범위를 플레이어 따라가게
     world.sun.position.copy(player.root.position).add(new THREE.Vector3(80, 120, 40));

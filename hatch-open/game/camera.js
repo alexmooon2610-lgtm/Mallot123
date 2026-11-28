@@ -4,7 +4,8 @@
 import * as THREE from 'three';
 
 const DEG = Math.PI / 180;
-const SIGHT_LEAD_MAX = 6 * DEG; // 조준기에서 목표 방향이 실제 포보다 앞서 나갈 수 있는 최대 각 (임시)
+const SIGHT_LEAD_MAX = 1.5 * DEG; // 조준기에서 목표 방향이 실제 포보다 앞서 나갈 수 있는 최대 각 (임시, 0.0.4: 6° → 1.5°)
+const SIGHT_SENS = 0.15;            // 조준기 마우스 감도 배율 (3인칭 대비, 임시. 0.0.4: 0.3 → 0.15)
 
 export class CameraRig {
   constructor(camera) {
@@ -19,7 +20,7 @@ export class CameraRig {
   }
 
   look(dx, dy) {
-    const s = this.sens * (this.mode === 'sight' ? 0.3 : 1);
+    const s = this.sens * (this.mode === 'sight' ? SIGHT_SENS : 1);
     this.yaw -= dx * s;
     this.pitch = Math.max(-35 * DEG, Math.min(25 * DEG, this.pitch - dy * s));
   }
