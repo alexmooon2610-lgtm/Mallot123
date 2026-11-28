@@ -58,3 +58,21 @@ export function partFromNames(names) {
 export const PART_LABEL = { gear: '주행장치', track: '궤도', vision: '관측창', mantlet: '포방패', turret: '포탑', hull: '차체' };
 export const ZONE_LABEL = { front: '전면', side: '측면', rear: '후면', top: '상부' };
 export const RESULT_LABEL = { ricochet: '도탄', nonpen: '비관통', pen: '관통' };
+
+// 광선이 상자(중심 원점, 반쪽 크기 half)를 maxDist 안에서 지나는가 (슬랩 방식). 0.1.1: 내부 판정 상자용
+export function rayHitsBox(o, d, half, maxDist) {
+  let t0 = 0, t1 = maxDist;
+  for (const k of ['x', 'y', 'z']) {
+    if (Math.abs(d[k]) < 1e-9) {
+      if (Math.abs(o[k]) > half[k]) return false;
+      continue;
+    }
+    let a = (-half[k] - o[k]) / d[k], b = (half[k] - o[k]) / d[k];
+    if (a > b) [a, b] = [b, a];
+    t0 = Math.max(t0, a); t1 = Math.min(t1, b);
+    if (t0 > t1) return false;
+  }
+  return true;
+}
+
+export const INTERNAL_LABEL = { engine: '엔진', sight: '조준기', radio: '무전기' };

@@ -1,7 +1,7 @@
 // 탄이 전차에 맞았을 때: 부위·구역을 찾고 logic/ 의 판정 함수로 결과를 낸다.
 import * as THREE from 'three';
 import { GAME } from '../data/tanks.js';
-import { impactAngleDeg, resolveHit, zoneFromLocalNormal, partFromNames } from '../logic/armor.js';
+import { impactAngleDeg, resolveHit, zoneFromLocalNormal, partFromNames, rayHitsBox } from '../logic/armor.js';
 import { applyLinerDamage } from '../logic/liner.js';
 
 const nm = new THREE.Matrix3();
@@ -56,6 +56,9 @@ export function resolveTankHit(tank, hit, dir, projectile) {
   const res = { ...out, thickness, effective: r.effective, pen: projectile.shell.pen, result: r.result, module: gearNote };
 
   if (r.result === 'pen') {
+    // 0.1.1: 뚫고 들어간 탄이 지나간 판정 상자 (엔진·조준기·무전기). 피해 효과는 기획 결정 전이라 기록만 함
+    const inside = tank.internalHits(hit.point, dir, 4, rayHitsBox);
+    if (inside.length) res.internal = inside;
     const linerZone = part === 'mantlet' ? 'front' : zone;
     const base = projectile.shell.damage * (part === 'gear' ? GAME.gearDamageMult : 1);
     const d = applyLinerDamage(tank.liner, linerZone, base, GAME.vulnerabilityStep);

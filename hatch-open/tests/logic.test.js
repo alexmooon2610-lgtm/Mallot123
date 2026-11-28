@@ -177,3 +177,13 @@ test('인공지능 조향: 옆을 보면 제자리에서 먼저 돎', () => {
   assert.ok(s.steer > 0 && s.pedal === 0);
   assert.equal(steerToward(0, 0).pedal, 1);
 });
+
+// ---------- 0.1.1 내부 판정 상자 ----------
+import { rayHitsBox } from '../logic/armor.js';
+test('내부 판정 상자: 지나가면 맞음, 비껴가거나 짧으면 안 맞음', () => {
+  const half = { x: 0.5, y: 0.4, z: 0.6 };
+  assert.equal(rayHitsBox({ x: -3, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, half, 4), true);
+  assert.equal(rayHitsBox({ x: -3, y: 1, z: 0 }, { x: 1, y: 0, z: 0 }, half, 4), false); // 위로 비껴감
+  assert.equal(rayHitsBox({ x: -3, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, half, 2), false); // 닿기 전에 멈춤
+  assert.equal(rayHitsBox({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, half, 0.1), true);  // 안에서 출발
+});

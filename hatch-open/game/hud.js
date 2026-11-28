@@ -1,5 +1,5 @@
 // 화면 표시(HUD). DOM만 다룬다. 글자는 모두 textContent로 넣는다.
-import { ZONE_LABEL, RESULT_LABEL } from '../logic/armor.js';
+import { ZONE_LABEL, RESULT_LABEL, INTERNAL_LABEL } from '../logic/armor.js';
 import { ZONES } from '../logic/liner.js';
 import { SHELLS } from '../data/tanks.js';
 
@@ -81,6 +81,7 @@ export class Hud {
       const where = r.part === 'mantlet' ? '포방패' : r.part === 'gear' ? `주행장치(차체 ${ZONE_LABEL[r.zone]})` : `${r.part === 'turret' ? '포탑' : '차체'} ${ZONE_LABEL[r.zone]}`;
       text = `${RESULT_LABEL[r.result]}! ${tankName} ${where} · 입사각 ${r.angleDeg.toFixed(0)}° · 유효 장갑 ${r.effective.toFixed(0)}mm / 관통력 ${r.pen}mm`;
       if (r.result === 'pen') text += ` · 라이너 −${r.damage}${r.mult > 1 ? ` (취약화 ×${r.mult})` : ''}`;
+      if (r.internal) text += ` · 내부 명중: ${r.internal.map((p) => INTERNAL_LABEL[p] || p).join('·')}`;
       cls = r.result;
     }
     if (r.module && r.result !== 'module') this.toast(`${tankName} · ${r.module}`, 'module');
@@ -110,6 +111,7 @@ export class Hud {
       const where = r.part === 'mantlet' ? '포방패' : r.part === 'gear' ? `주행장치(차체 ${ZONE_LABEL[r.zone]})` : `${r.part === 'turret' ? '포탑' : '차체'} ${ZONE_LABEL[r.zone]}`;
       text = `피격! ${where} · ${RESULT_LABEL[r.result]}`;
       if (r.result === 'pen') text += ` · 라이너 −${r.damage}${r.mult > 1 ? ` (취약화 ×${r.mult})` : ''}`;
+      if (r.internal) text += ` · 내부: ${r.internal.map((p) => INTERNAL_LABEL[p] || p).join('·')}`;
       if (r.module) this.toast(`피격! ${r.module}`, 'hurt');
     }
     this.toast(text, 'hurt');

@@ -14,7 +14,7 @@ import { Particles } from './game/particles.js';
 import { TrackMarks } from './game/trackmarks.js';
 import { TankAI } from './game/ai.js';
 
-export const VERSION = '0.1.0';
+export const VERSION = '0.1.1';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -56,6 +56,7 @@ const tanks = [];
 const ais = []; // 적 인공지능 (0.1.0)
 let player = null;
 let now = 0; // 게임 시각 (초)
+let viewMode = 'third'; // 'third' | 'hatch' (V 키, 0.1.1). 조준기는 누르는 동안만
 let started = false;
 let finished = false;
 
@@ -168,7 +169,13 @@ function frame() {
     const ky = (input.down('ArrowDown') ? 1 : 0) - (input.down('ArrowUp') ? 1 : 0);
     if (kx || ky) rig.look(kx * 600 * dt, ky * 300 * dt);
     const sight = input.mouse.right || input.down('ShiftLeft') || input.down('ShiftRight');
-    rig.mode = sight ? 'sight' : 'third';
+    if (input.hit('KeyV')) {
+      viewMode = viewMode === 'third' ? 'hatch' : 'third';
+      hud.toast(viewMode === 'hatch' ? '시점: 해치 노출 (V로 3인칭)' : '시점: 3인칭', 'info');
+    }
+    rig.mode = sight ? 'sight' : viewMode;
+    // 조준기에서는 내 전차를 숨김 (조준경 구멍 바로 앞이라 포신이 화면을 가림. 전차공장 권장)
+    player.model.visible = !sight;
     // 조준기에서는 목표 방향이 포보다 너무 앞서지 않게 (조준기는 포와 같은 속도로 돈다)
     if (sight && (input.mouse.dx || input.mouse.dy || kx || ky)) rig.clampLead(player.gunRay().dir);
     hud.setSight(sight);

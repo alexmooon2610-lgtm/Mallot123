@@ -63,6 +63,7 @@ export class Tank {
     this.markDist = 0;
     this.exhaustAcc = 0; this.dustAcc = 0;
     this.layoutFromModel();
+    this.readMarkers();
     this.rolling = new Rolling(model); // 바퀴·궤도 굴리기 (0.0.8)
 
     if (isCommand) this.addCommandFlag();
@@ -91,6 +92,20 @@ export class Tank {
     // 배기구: 차체 뒤쪽 위 (임시 위치, 전차공장 모델에 배기구 노드가 생기면 그걸 쓸 것)
     const y = all.min.y + (all.max.y - all.min.y) * 0.42;
     this.exhausts = [new THREE.Vector3(-0.35, y, all.max.z - 0.25), new THREE.Vector3(0.35, y, all.max.z - 0.25)];
+  }
+
+  // 전차공장 표지 노드 (0.1.1, 규약 "표지 노드"): 메시 없는 빈 노드. extras가 userData로 들어온다.
+  //   exhaust → 매연 나오는 점과 방향, hitbox → 보이지 않는 판정 상자, camera → 시점 자리
+  readMarkers() {
+    this.exhaustNodes = [];
+    this.hitboxes = [];
+    this.cams = {};
+    this.model.traverse((o) => {
+      const u = o.userData || {};
+      if (u.exhaust) this.exhaustNodes.push({ node: o, dir: new THREE.Vector3().fromArray(u.exhaust.dir || [0, 1, 0]) });
+      if (u.hitbox) this.hitboxes.push({ node: o, part: u.hitbox.part, half: new THREE.Vector3().fromArray(u.hitbox.size).multiplyScalar(0.5) });
+      if (u.camera) this.cams[u.camera.view] = o;
+    });
   }
 
   // 차체 출렁임·흔들림 (모델에만 적용, 전차 위치에는 영향 없음)
@@ -128,11 +143,21 @@ export class Tank {
       this.exhaustAcc += rate * dt;
       while (this.exhaustAcc >= 1) {
         this.exhaustAcc -= 1;
-        const e = this.exhausts[Math.random() < 0.5 ? 0 : 1].clone();
-        this.model.localToWorld(e);
+        let e, vel;
+        if (this.exhaustNodes.length) {
+          // 0.1.1: 모델의 배기구 노드에서, 노드 방향(4호는 위, T-34는 뒤)으로
+          const x = this.exhaustNodes[(Math.random() * this.exhaustNodes.length) | 0];
+          e = x.node.getWorldPosition(new THREE.Vector3());
+          const d = x.dir.clone().transformDirection(x.node.parent.matrixWorld);
+          vel = d.multiplyScalar(1.2 + Math.random() * 0.7).add(new THREE.Vector3(rnd(0.5), 0.3, rnd(0.5))).addScaledVector(back, sp * 0.12);
+        } else {
+          e = this.exhausts[Math.random() < 0.5 ? 0 : 1].clone();
+          this.model.localToWorld(e);
+          vel = new THREE.Vector3(rnd(0.6), 1.1 + Math.random() * 0.8, rnd(0.6)).addScaledVector(back, 0.8 + sp * 0.15);
+        }
         particles.spawn({
           pos: e,
-          vel: new THREE.Vector3(rnd(0.6), 1.1 + Math.random() * 0.8, rnd(0.6)).addScaledVector(back, 0.8 + sp * 0.15),
+          vel,
           size: accelerating ? 0.45 : 0.3, grow: accelerating ? 2.6 : 1.6, life: accelerating ? 2.4 : 1.6,
           color: accelerating ? '#4a4844' : '#8d8a84', opacity: accelerating ? 0.55 : 0.28, drag: 0.9, rise: 0.35,
         });
@@ -314,8 +339,29 @@ export class Tank {
     return this.turret.localToWorld(p);
   }
   sightWorld() {
-    // 포수 조준기: 포 피벗 왼쪽 옆
-    const p = new THREE.Vector3(-0.35, 0.1, -0.3);
-    return this.gun.localToWorld(p);
+    // 포수 조준기: 모델의 cam_gunner 노드 (조준경 구멍, 포 부앙을 따라감). 없으면 포 피벗 왼쪽 옆
+    if (this.cams.gunner) return this.cams.gunner.getWorldPosition(new THREE.Vector3());
+    return this.gun.localToWorld(new THREE.Vector3(-0.35, 0.1, -0.3));
+  }
+  hatchWorld() {
+    // 해치 노출 시점: 모델의 cam_hatch 노드 (큐폴라 위 머리 높이). 없으면 포탑 위
+    if (this.cams.hatch) return this.cams.hatch.getWorldPosition(new THREE.Vector3());
+    return this.turret.localToWorld(new THREE.Vector3(0, 1.4, 0.3));
+  }
+
+  // 관통한 탄이 차체 안을 지나가며 맞힌 판정 상자들 (엔진·조준기·무전기). from·dir은 월드 좌표
+  internalHits(from, dir, maxDist, rayHitsBox) {
+    const out = [];
+    const inv = new THREE.Matrix4();
+    for (const h of this.hitboxes) {
+      h.node.updateWorldMatrix(true, false);
+      inv.copy(h.node.matrixWorld).invert();
+      const o = from.clone().applyMatrix4(inv);
+      const end = from.clone().addScaledVector(dir, maxDist).applyMatrix4(inv);
+      const d = end.sub(o);
+      const len = d.length();
+      if (rayHitsBox(o, d.divideScalar(len), h.half, len)) out.push(h.part);
+    }
+    return out;
   }
 }

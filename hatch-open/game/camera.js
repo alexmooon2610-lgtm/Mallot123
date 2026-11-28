@@ -1,4 +1,4 @@
-// 시점: 3인칭(기본)과 포수 조준기.
+// 시점: 3인칭(기본), 해치 노출(0.1.1), 포수 조준기.
 // yaw/pitch = 사수가 "돌리고 싶은" 조준 방향 (마우스로 움직임). 포탑은 이 방향을 선회 속도대로 따라간다.
 // 포수 조준기는 포에 붙어 있으므로 화면도 포와 똑같은 속도로 돈다 (0.0.3).
 import * as THREE from 'three';
@@ -13,7 +13,7 @@ export class CameraRig {
     this.yaw = 0;          // 0 = −Z(북쪽)를 봄
     this.pitch = -8 * DEG;
     this.dist = 11;
-    this.mode = 'third';   // 'third' | 'sight'
+    this.mode = 'third';   // 'third' | 'hatch' | 'sight'
     this.sens = 0.0022;
     this.ray = new THREE.Raycaster();
     this.gunDir = new THREE.Vector3(0, 0, -1);
@@ -56,6 +56,11 @@ export class CameraRig {
       cam.fov = 14; // 약 4배 확대 (임시)
       cam.position.copy(tank.sightWorld());
       viewDir = tank.gunRay().dir;
+    } else if (this.mode === 'hatch') {
+      // 해치 노출: 전차장 머리 자리(cam_hatch)에서 마우스로 둘러봄. 포탑은 3인칭처럼 시선을 따라감
+      cam.fov = 60;
+      cam.position.copy(tank.hatchWorld());
+      viewDir = this.dirVec();
     } else {
       cam.fov = 60;
       viewDir = this.dirVec();
