@@ -67,6 +67,14 @@ body.sight-on #crosshair{border-radius:0;width:6px;height:6px;margin:-3px 0 0 -3
 .toast.pen{border-color:var(--ok)} .toast.nonpen{border-color:#c9a44a} .toast.ricochet{border-color:#9fd0ee}
 .toast.module{border-color:#d08bf0} .toast.flag{border-color:#fff;font-weight:700} .toast.info{border-color:var(--chalk)}
 .toast.fade{opacity:0}
+.toast.hurt{border-color:#e0453a;background:rgba(70,18,14,.82)}
+#banner{text-align:center}
+#banner small{display:block;font:700 18px 'Noto Sans KR',sans-serif;color:#efe9cf;text-shadow:0 2px 0 #000;margin-top:10px}
+#hitflash{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,transparent 40%,rgba(200,30,20,.55))}
+#hitflash.on{animation:hitflash .7s ease-out}
+#hitflash.soft{animation:hitsoft .45s ease-out}
+@keyframes hitflash{0%{opacity:1}100%{opacity:0}}
+@keyframes hitsoft{0%{opacity:.4}100%{opacity:0}}
 #banner{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);font:clamp(32px,6vw,64px) 'Black Han Sans',sans-serif;color:var(--chalk);text-shadow:0 4px 0 #000;display:none;pointer-events:none}
 
 /* 도움말 */
@@ -107,7 +115,7 @@ body.sight-on #crosshair{border-radius:0;width:6px;height:6px;margin:-3px 0 0 -3
 <body>
 <canvas id="game"></canvas>
 
-<div id="ver">시제 0.0.10 · Mallot Soft</div>
+<div id="ver">시제 0.1.0 · Mallot Soft</div>
 
 <div id="roster" class="panel">
   <span class="who">아군</span><div class="side" id="roster-ally"></div>
@@ -139,6 +147,7 @@ body.sight-on #crosshair{border-radius:0;width:6px;height:6px;margin:-3px 0 0 -3
 <div id="gunmark"></div>
 <div id="log"></div>
 <div id="banner"></div>
+<div id="hitflash"></div>
 
 <button id="help-toggle" class="panel" type="button">조작 (H)</button>
 <div id="help" class="panel">
@@ -151,6 +160,7 @@ body.sight-on #crosshair{border-radius:0;width:6px;height:6px;margin:-3px 0 0 -3
     <dt>1 / 2</dt><dd>다음 탄: 철갑탄 / 고폭탄</dd>
     <dt>방향키</dt><dd>시점 돌리기 (마우스가 안 잠길 때)</dd>
     <dt>Esc</dt><dd>마우스 풀기</dd>
+    <dt>R</dt><dd>승부가 난 뒤 다시 하기</dd>
   </dl>
   <p style="font-size:12px;color:var(--quiet);margin:8px 0 0">3인칭: 노란 점 = 포가 지금 실제로 가리키는 곳. 가운데 원과 겹치면 조준 완료. 조준기: 화면 가운데 십자선이 곧 포. 조준기는 포와 같이 천천히 돎. 마우스가 잠기지 않는 화면에서는 오른쪽 버튼을 누른 채 끌거나 방향키로 조준하세요.</p>
 </div>
@@ -158,7 +168,7 @@ body.sight-on #crosshair{border-radius:0;width:6px;height:6px;margin:-3px 0 0 -3
 <div id="title">
   <div class="card">
     <h1>땅크</h1>
-    <div class="sub">(가제) · 시제 0.0.10 · 이동과 사격 시험</div>
+    <div class="sub">(가제) · 시제 0.1.0 · 반격하는 적 시험</div>
     <div id="loading">전차 불러오는 중…</div>
     <div class="ctl">WASD 이동 · 마우스 조준 · 클릭 발사 · 오른쪽 클릭 조준기 · 1/2 탄 교체</div>
   </div>

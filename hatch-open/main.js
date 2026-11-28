@@ -12,8 +12,9 @@ import { Effects } from './game/effects.js';
 import { Hud } from './game/hud.js';
 import { Particles } from './game/particles.js';
 import { TrackMarks } from './game/trackmarks.js';
+import { TankAI } from './game/ai.js';
 
-export const VERSION = '0.0.10';
+export const VERSION = '0.1.0';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -52,7 +53,9 @@ async function loadModel(url) {
 }
 
 const tanks = [];
+const ais = []; // 적 인공지능 (0.1.0)
 let player = null;
+let now = 0; // 게임 시각 (초)
 let started = false;
 let finished = false;
 
@@ -62,7 +65,7 @@ async function setup() {
   player = new Tank({ data: TANKS.pz4g, model: pz4.clone(true), team: 'ally', label: '플레이어' });
   tanks.push(player);
 
-  // 시험용 표적 T-34 세 대 (움직이지 않음)
+  // 적 T-34 세 대. 0.1.0부터 인공지능이 몬다 (파악 → 조준 → 사격)
   const targets = [
     { x: 25, z: -150, ry: Math.PI, cmd: false },         // 정면을 보여줌
     { x: -70, z: -115, ry: -Math.PI / 2, cmd: false },   // 측면을 보여줌
@@ -73,6 +76,7 @@ async function setup() {
     e.root.position.set(t.x, 0, t.z);
     e.root.rotation.y = t.ry;
     tanks.push(e);
+    ais.push(new TankAI(e));
   }
   for (const t of tanks) scene.add(t.root);
   hud.roster(tanks);
@@ -106,7 +110,7 @@ title.addEventListener('click', () => {
   started = true;
   fx.startAudio();
   input.requestLock();
-  hud.toast(`시제 ${VERSION} · 4호 전차 G형 출격. 표적 T-34 세 대, 깃발 달린 지휘차를 노려라.`, 'info');
+  hud.toast(`시제 ${VERSION} · 4호 전차 G형 출격. 적 T-34 세 대가 움직이고 반격한다. 깃발 달린 지휘차를 노려라.`, 'info');
 });
 document.getElementById('help-toggle').addEventListener('click', () => document.getElementById('help').classList.toggle('open'));
 
@@ -123,13 +127,28 @@ function onShellHit(p, hit, seg) {
   fx.impact(hit.point, r.result === 'pen' ? 'pen' : r.result === 'ricochet' ? 'ricochet' : 'nonpen');
   fx.boom(0.35, 160);
   if (p.owner === player) hud.hitReport(r);
+  if (tank === player) hud.hitTaken(r);
+  // 맞은 적은 탄이 날아온 쪽을 짐작한다
+  const ai = ais.find((a) => a.tank === tank);
+  if (ai) ai.hitFrom(p.owner.root.position);
   if (r.whiteFlag) {
     hud.roster(tanks);
     if (tank.isCommand && tank.team === 'enemy' && !finished) {
       finished = true;
-      hud.showBanner('승리! 적 지휘차 백기');
+      hud.showBanner('승리! 적 지휘차 백기', 'R 키: 다시 하기');
+    } else if (tank === player && !finished) {
+      finished = true;
+      hud.showBanner('패배… 내 전차 백기', 'R 키: 다시 하기');
     }
   }
+}
+
+// 적 인공지능이 쏜 탄
+function aiFire(shot) {
+  shells.spawn(shot);
+  fx.muzzle(shot.pos, shot.dir);
+  const d = shot.pos.distanceTo(player.root.position);
+  fx.boom(Math.max(0.12, 0.9 - d / 500), 80);
 }
 
 // ---------- 게임 루프 ----------
@@ -139,6 +158,7 @@ const gunRaycaster = new THREE.Raycaster();
 
 function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
+  now += dt;
 
   if (player && started) {
     // 시점: 마우스는 "목표 방향"을 움직인다
@@ -162,6 +182,7 @@ function frame() {
     if (input.hit('Digit1')) { player.selectNext('AP'); hud.toast('다음 탄: 철갑탄 (AP)', 'info'); }
     if (input.hit('Digit2')) { player.selectNext('HE'); hud.toast('다음 탄: 고폭탄 (HE)', 'info'); }
     if (input.hit('KeyH')) document.getElementById('help').classList.toggle('open');
+    if (finished && input.hit('KeyR')) location.reload();
 
     // 카메라 → 조준점 → 포탑
     rig.update(player, world.solids);
@@ -176,6 +197,8 @@ function frame() {
       if (shot) {
         shells.spawn(shot);
         fx.muzzle(shot.pos, shot.dir);
+        player.lastShotAt = now;
+        for (const a of ais) a.hearShot(shot.pos); // 적은 포성으로 방향만 안다
       }
     }
 
@@ -198,6 +221,12 @@ function frame() {
     world.sun.target.position.copy(player.root.position);
 
     hud.status(player);
+
+    // 적 인공지능 (승부가 나면 멈춤)
+    if (!finished) {
+      const ctx = { target: player, world, tanks, shotTargets, now, fireShot: aiFire };
+      for (const a of ais) a.update(dt, ctx);
+    }
   } else if (player) {
     // 시작 전: 천천히 도는 카메라
     rig.yaw += dt * 0.15;
@@ -224,4 +253,4 @@ setup().catch((e) => {
 requestAnimationFrame(frame);
 
 // 자동 시험용 (헤드리스 브라우저에서 상태 확인)
-window.__ttangk = { VERSION, tanks: () => tanks, player: () => player, rig, input, start: () => title.click() };
+window.__ttangk = { VERSION, tanks: () => tanks, player: () => player, ais: () => ais, rig, input, start: () => title.click(), finished: () => finished };

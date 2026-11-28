@@ -98,8 +98,33 @@ export class Hud {
     setTimeout(() => d.remove(), 5200);
   }
 
-  showBanner(text) {
-    this.banner.textContent = text;
+  // 내 전차가 맞았을 때 (0.1.0): 붉은 번쩍임 + 기록
+  hitTaken(r) {
+    const flash = $('hitflash');
+    flash.classList.remove('on', 'soft');
+    void flash.offsetWidth; // 애니메이션 다시 시작
+    flash.classList.add(r.result === 'pen' || r.result === 'module' ? 'on' : 'soft');
+    let text;
+    if (r.result === 'module') text = `피격! ${r.module}`;
+    else {
+      const where = r.part === 'mantlet' ? '포방패' : r.part === 'gear' ? `주행장치(차체 ${ZONE_LABEL[r.zone]})` : `${r.part === 'turret' ? '포탑' : '차체'} ${ZONE_LABEL[r.zone]}`;
+      text = `피격! ${where} · ${RESULT_LABEL[r.result]}`;
+      if (r.result === 'pen') text += ` · 라이너 −${r.damage}${r.mult > 1 ? ` (취약화 ×${r.mult})` : ''}`;
+      if (r.module) this.toast(`피격! ${r.module}`, 'hurt');
+    }
+    this.toast(text, 'hurt');
+  }
+
+  showBanner(text, sub = '') {
+    this.banner.replaceChildren();
+    const main = document.createElement('div');
+    main.textContent = text;
+    this.banner.append(main);
+    if (sub) {
+      const s = document.createElement('small');
+      s.textContent = sub;
+      this.banner.append(s);
+    }
     this.banner.style.display = 'block';
   }
 }

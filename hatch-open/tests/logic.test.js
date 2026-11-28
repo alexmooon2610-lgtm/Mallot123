@@ -120,3 +120,60 @@ test('굴리기: 닫힌 경로 위 거리 → 점, 한 바퀴 돌면 제자리',
   near(r.y, 0.5); near(r.z, 0);
   near(hornT(0, 0.5, 4, 4, 0), 0.5);
 });
+
+// ---------- 0.1.0 적 인공지능 판단 ----------
+import { facingOf, spotStep, treeVisibility, chooseAimPart, leadPoint, spreadDeg, steerToward, mayFire, yawTo } from '../logic/ai.js';
+import { AI_LEVELS } from '../data/ai.js';
+import { TANKS } from '../data/tanks.js';
+const AIL = AI_LEVELS.basic;
+
+test('인공지능: 보이는 쪽 판별 (앞 = −Z)', () => {
+  assert.equal(facingOf(0, -10), 'front');
+  assert.equal(facingOf(10, 0), 'side');
+  assert.equal(facingOf(0, 10), 'rear');
+});
+
+test('인공지능 파악: 안 보이면 알아보지 못하고, 움직이는 표적은 더 빨리 알아봄', () => {
+  assert.equal(spotStep(0, { visible: 0, dist: 100, dt: 1 }, AIL), 0);
+  assert.equal(spotStep(0, { visible: 1, dist: 1000, dt: 1 }, AIL), 0); // 시야 밖
+  const still = spotStep(0, { visible: 1, dist: 150, moving: false, dt: 0.5 }, AIL);
+  const moving = spotStep(0, { visible: 1, dist: 150, moving: true, dt: 0.5 }, AIL);
+  assert.ok(still > 0 && moving > still);
+});
+
+test('인공지능 파악: 사이에 나무가 있으면 가려짐, 건너편 끝 나무는 무시', () => {
+  const a = { x: 0, y: 2.5, z: 0 }, b = { x: 0, y: 2.5, z: -100 };
+  const tree = { x: 0, z: -50, r: 2, h: 10 };
+  near(treeVisibility(a, b, [tree], 0.35), 0.35);
+  near(treeVisibility(a, b, [{ x: 10, z: -50, r: 2, h: 10 }], 0.35), 1);
+  assert.equal(treeVisibility(a, b, [tree, { ...tree, z: -40 }, { ...tree, z: -60 }], 0.35), 0);
+});
+
+test('인공지능 조준: T-34 철갑탄으로 4호 정면 → 포탑(차체 80mm는 못 뚫음), 측면 → 포탑', () => {
+  const pz = TANKS.pz4g.armor, pen = TANKS.t34_1942.gun.shells.AP.pen;
+  assert.deepEqual(chooseAimPart({ hullFacing: 'front', turretFacing: 'front', armor: pz, pen, margin: AIL.armorMargin }), { part: 'turret', zone: 'front' });
+  const thick = { hull: { front: 200, side: 200 }, turret: { front: 200, side: 200 } };
+  assert.equal(chooseAimPart({ hullFacing: 'front', turretFacing: 'front', armor: thick, pen, margin: 1 }).part, 'track');
+});
+
+test('인공지능 사격: 낙차만큼 위를, 움직이는 만큼 앞을 겨눔', () => {
+  const p = leadPoint({ x: 0, y: 1, z: -660 }, { x: 10, y: 0, z: 0 }, 660, 660, 1);
+  near(p.y, 1 + 0.5 * 9.81, 0.001); // 1초 비행
+  near(p.x, 10);
+});
+
+test('인공지능 사격: 오래 겨눌수록 오차가 줄고, 보지 못한 적은 쏘지 않음', () => {
+  assert.ok(spreadDeg(0, AIL) > spreadDeg(5, AIL));
+  near(spreadDeg(1e6, AIL), AIL.spreadMinDeg);
+  const ok = { spotted: true, visibleNow: true, ready: true, speed: 0, alignDeg: 0.1, aimSec: 2, clear: true };
+  assert.equal(mayFire(ok, AIL), true);
+  assert.equal(mayFire({ ...ok, visibleNow: false }, AIL), false);
+  assert.equal(mayFire({ ...ok, speed: 5 }, AIL), false);    // 달리면서는 쏘지 않음
+  assert.equal(mayFire({ ...ok, clear: false }, AIL), false); // 사선에 건물·아군
+});
+
+test('인공지능 조향: 옆을 보면 제자리에서 먼저 돎', () => {
+  const s = steerToward(0, yawTo(-10, 0)); // 왼쪽(−X)으로 가고 싶음
+  assert.ok(s.steer > 0 && s.pedal === 0);
+  assert.equal(steerToward(0, 0).pedal, 1);
+});

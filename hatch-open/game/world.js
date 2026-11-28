@@ -93,19 +93,22 @@ export function buildWorld(scene) {
     addBox(rock);
   }
 
-  // 숲 (나무는 시야만 가리고 탄은 통과: 0.0.1 단순화)
+  // 숲 (나무는 시야만 가리고 탄은 통과: 0.0.1 단순화). trees = 인공지능 시선 판정용 (0.1.0)
+  const trees = [];
   for (let i = 0; i < 140; i++) {
     const cx = -150 + (rnd() - 0.5) * 120, cz = -40 + (rnd() - 0.5) * 160;
     const tree = new THREE.Group();
     const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.35, 4), trunkMat);
     trunk.position.y = 2;
-    const crown = new THREE.Mesh(new THREE.ConeGeometry(2.2 + rnd(), 7 + rnd() * 3, 7), leafMat);
+    const crownR = 2.2 + rnd(), crownH = 7 + rnd() * 3;
+    const crown = new THREE.Mesh(new THREE.ConeGeometry(crownR, crownH, 7), leafMat);
     crown.position.y = 7;
+    trees.push({ x: cx, z: cz, r: crownR * 0.8, h: 7 + crownH * 0.25 });
     tree.add(trunk, crown);
     tree.position.set(cx, 0, cz);
     tree.traverse((o) => { o.castShadow = true; });
     scene.add(tree);
   }
 
-  return { sun, ground, colliders, solids };
+  return { sun, ground, colliders, solids, trees };
 }
