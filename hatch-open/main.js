@@ -13,7 +13,7 @@ import { Hud } from './game/hud.js';
 import { Particles } from './game/particles.js';
 import { TrackMarks } from './game/trackmarks.js';
 
-export const VERSION = '0.0.8';
+export const VERSION = '0.0.9';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -81,9 +81,11 @@ async function setup() {
 }
 
 // ---------- 표적 목록 ----------
+// 탄이 맞을 수 있는 메시. 공구·고리·손잡이·레일(`detail_*`)은 장갑이 아니므로 뺀다 (전차공장 권장, 0.0.9)
+const isDetail = (o) => { for (let p = o; p; p = p.parent) if (p.name && p.name.startsWith('detail_')) return true; return false; };
 const meshesOf = (t) => {
   const out = [];
-  t.root.traverse((o) => { if (o.isMesh) out.push(o); });
+  t.root.traverse((o) => { if (o.isMesh && !isDetail(o)) out.push(o); });
   return out;
 };
 let tankMeshCache = null;
