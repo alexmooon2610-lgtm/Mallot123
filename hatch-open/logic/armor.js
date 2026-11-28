@@ -41,6 +41,12 @@ export function zoneFromLocalNormal(n) {
 // names: 맞은 메시에서 위로 올라가며 모은 노드 이름 목록.
 export function partFromNames(names) {
   const has = (p) => names.some((n) => n.startsWith(p));
+  // 주행장치(바퀴·서스펜션): 궤도 피해 + 관통하면 줄어든 피해 (0.0.10 기획 결정)
+  const gear = names.find((n) => /^(road_wheel|roller|sprocket|idler|suspension)_/.test(n) || /^running_gear_[LR]/.test(n));
+  if (gear) {
+    const sideName = names.find((n) => /^running_gear_[LR]/.test(n)) || gear;
+    return { part: 'gear', side: /_L(_|$)/.test(sideName) ? 'L' : 'R' };
+  }
   if (has('track_L')) return { part: 'track', side: 'L' };
   if (has('track_R')) return { part: 'track', side: 'R' };
   if (has('vision_')) return { part: 'vision' };
@@ -49,5 +55,6 @@ export function partFromNames(names) {
   return { part: 'hull' };
 }
 
+export const PART_LABEL = { gear: '주행장치', track: '궤도', vision: '관측창', mantlet: '포방패', turret: '포탑', hull: '차체' };
 export const ZONE_LABEL = { front: '전면', side: '측면', rear: '후면', top: '상부' };
 export const RESULT_LABEL = { ricochet: '도탄', nonpen: '비관통', pen: '관통' };

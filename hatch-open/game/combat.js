@@ -40,17 +40,25 @@ export function resolveTankHit(tank, hit, dir, projectile) {
     return { ...out, result: 'module', module: '관측창 파손' };
   }
 
+  // 바퀴·서스펜션: 그쪽 궤도가 끊어지고, 탄은 계속 차체 장갑 판정 (관통하면 피해 줄어듦)
+  let gearNote = null;
+  if (part === 'gear') {
+    tank.tracks[side] = false;
+    gearNote = side === 'L' ? '왼쪽 주행장치 파손, 궤도 끊어짐' : '오른쪽 주행장치 파손, 궤도 끊어짐';
+  }
+
   const a = tank.data.armor;
   const thickness = part === 'mantlet' ? a.mantlet : part === 'turret' ? a.turret[zone] : a.hull[zone];
   const shooter = projectile.owner.data.gun;
   const r = resolveHit({
     thickness, angleDeg, penetration: projectile.shell.pen, caliber: shooter.caliber, rules: GAME,
   });
-  const res = { ...out, thickness, effective: r.effective, pen: projectile.shell.pen, result: r.result };
+  const res = { ...out, thickness, effective: r.effective, pen: projectile.shell.pen, result: r.result, module: gearNote };
 
   if (r.result === 'pen') {
     const linerZone = part === 'mantlet' ? 'front' : zone;
-    const d = applyLinerDamage(tank.liner, linerZone, projectile.shell.damage, GAME.vulnerabilityStep);
+    const base = projectile.shell.damage * (part === 'gear' ? GAME.gearDamageMult : 1);
+    const d = applyLinerDamage(tank.liner, linerZone, base, GAME.vulnerabilityStep);
     Object.assign(res, { damage: d.damage, remaining: d.remaining, mult: d.mult, linerZone });
     if (d.whiteFlag) { tank.raiseWhiteFlag(); res.whiteFlag = true; }
   }

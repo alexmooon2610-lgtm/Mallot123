@@ -78,11 +78,12 @@ export class Hud {
       text = `${tankName} · ${r.module}`;
       cls = 'module';
     } else {
-      const where = r.part === 'mantlet' ? '포방패' : `${r.part === 'turret' ? '포탑' : '차체'} ${ZONE_LABEL[r.zone]}`;
+      const where = r.part === 'mantlet' ? '포방패' : r.part === 'gear' ? `주행장치(차체 ${ZONE_LABEL[r.zone]})` : `${r.part === 'turret' ? '포탑' : '차체'} ${ZONE_LABEL[r.zone]}`;
       text = `${RESULT_LABEL[r.result]}! ${tankName} ${where} · 입사각 ${r.angleDeg.toFixed(0)}° · 유효 장갑 ${r.effective.toFixed(0)}mm / 관통력 ${r.pen}mm`;
       if (r.result === 'pen') text += ` · 라이너 −${r.damage}${r.mult > 1 ? ` (취약화 ×${r.mult})` : ''}`;
       cls = r.result;
     }
+    if (r.module && r.result !== 'module') this.toast(`${tankName} · ${r.module}`, 'module');
     this.toast(text, cls);
     if (r.whiteFlag) this.toast(`${tankName} 백기!`, 'flag');
   }

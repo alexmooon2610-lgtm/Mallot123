@@ -8,6 +8,7 @@ export const GAME = {
   overmatchRatio: 3,      // 임시: 구경이 장갑 두께의 3배 이상이면 도탄 없음
   linerPerZone: 100,      // 임시: 라이너 체력, 구역당 (수치는 나중에 정하기로 함)
   vulnerabilityStep: 0.5, // 임시: 같은 구역을 다시 맞을 때마다 피해 +50%
+  gearDamageMult: 0.5,    // 임시: 바퀴·서스펜션을 맞고 관통했을 때 라이너 피해 배율 (궤도는 끊어짐)
 };
 
 export const SHELLS = {

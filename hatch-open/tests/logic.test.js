@@ -44,6 +44,10 @@ test('부위: 노드 이름으로 구분', () => {
   assert.equal(partFromNames(['mantlet', 'gun', 'turret']).part, 'mantlet');
   assert.equal(partFromNames(['turret_body', 'turret']).part, 'turret');
   assert.equal(partFromNames(['hull_upper', 'hull']).part, 'hull');
+  // 바퀴·서스펜션 = 주행장치 (그쪽 궤도 피해)
+  assert.deepEqual(partFromNames(['road_wheel_L_3_1', 'road_wheel_L_3', 'running_gear_L']), { part: 'gear', side: 'L' });
+  assert.deepEqual(partFromNames(['suspension_R', 'running_gear_R']), { part: 'gear', side: 'R' });
+  assert.deepEqual(partFromNames(['sprocket_R_dark', 'sprocket_R', 'running_gear_R']), { part: 'gear', side: 'R' });
 });
 
 test('라이너: 같은 구역을 다시 맞으면 피해가 커지고, 0이면 백기', () => {
