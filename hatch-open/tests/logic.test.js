@@ -96,3 +96,23 @@ test('출렁임: 목표로 가다가 지나쳤다 돌아오고(흔들림), 결�
   assert.ok(minX < -0.005, '한 번은 반대쪽으로 넘어가야 함');
   assert.ok(Math.abs(x) < 1e-3 && Math.abs(v) < 1e-2);
 });
+
+import { trackSpeeds, pathTable, pointAt, hornT } from '../logic/rolling.js';
+
+test('굴리기: 직진이면 좌우 같고, 왼쪽 선회면 왼쪽 궤도가 느림', () => {
+  assert.deepEqual(trackSpeeds(10, 0, 2.4), { L: 10, R: 10 });
+  const s = trackSpeeds(0, 0.5, 2.4); // 제자리 왼쪽 선회
+  near(s.L, -0.6); near(s.R, 0.6);
+});
+
+test('굴리기: 닫힌 경로 위 거리 → 점, 한 바퀴 돌면 제자리', () => {
+  const sq = pathTable([[0, 0, 0], [0, 0, 1], [0, 1, 1], [0, 1, 0]]); // 둘레 4
+  near(sq.length, 4);
+  const p = pointAt(sq, 1.5);
+  near(p.y, 0.5); near(p.z, 1);
+  const q = pointAt(sq, 1.5 + 4 * 3);
+  near(q.y, p.y); near(q.z, p.z);
+  const r = pointAt(sq, -0.5); // 음수도 감아서
+  near(r.y, 0.5); near(r.z, 0);
+  near(hornT(0, 0.5, 4, 4, 0), 0.5);
+});

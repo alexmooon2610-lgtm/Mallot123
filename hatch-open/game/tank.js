@@ -5,6 +5,7 @@ import { GAME } from '../data/tanks.js';
 import { createLiner } from '../logic/liner.js';
 import { smoothTurn } from '../logic/turret.js';
 import { stepSpeed, approach, stepSpring } from '../logic/motion.js';
+import { Rolling } from './rolling.js';
 
 const KMH = 1 / 3.6;
 const DEG = Math.PI / 180;
@@ -62,6 +63,7 @@ export class Tank {
     this.markDist = 0;
     this.exhaustAcc = 0; this.dustAcc = 0;
     this.layoutFromModel();
+    this.rolling = new Rolling(model); // 바퀴·궤도 굴리기 (0.0.8)
 
     if (isCommand) this.addCommandFlag();
     this.whiteFlag = null;
@@ -94,6 +96,7 @@ export class Tank {
   // 차체 출렁임·흔들림 (모델에만 적용, 전차 위치에는 영향 없음)
   updateBody(dt) {
     this.clock += dt;
+    this.rolling.update(dt, this.speed, this.turnVel);
     const sp = Math.abs(this.speed);
     // 가속하면 앞이 들리고(뒤가 주저앉음), 감속하면 앞이 숙여짐. 멈춘 뒤 몇 번 출렁이다 선다
     const pitchTarget = Math.max(-0.045, Math.min(0.045, this.accelNow * 0.011));

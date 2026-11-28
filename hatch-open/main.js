@@ -13,7 +13,7 @@ import { Hud } from './game/hud.js';
 import { Particles } from './game/particles.js';
 import { TrackMarks } from './game/trackmarks.js';
 
-export const VERSION = '0.0.7';
+export const VERSION = '0.0.8';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
