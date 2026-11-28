@@ -101,11 +101,11 @@ export class Tank {
     // 달리면서 선회하면 바깥쪽으로 기울어짐
     const rollTarget = Math.max(-0.035, Math.min(0.035, -this.speed * this.turnVel * 0.012));
     [this.roll, this.rollVel] = stepSpring(this.roll, this.rollVel, rollTarget, 30, 4, dt);
-    // 엔진 진동 + 주행 진동
-    const amp = (this.alive ? 0.004 : 0) + 0.018 * Math.min(1, sp / 8);
+    // 주행 진동: 달릴 때만, 속도에 비례. 정차 중에는 떨림 없음 (0.0.6)
+    const amp = 0.014 * Math.min(1, Math.max(0, sp - 0.3) / 8);
     const t = this.clock;
     const bob = amp * (Math.sin(t * 23) * 0.6 + Math.sin(t * 37 + 1.3) * 0.4);
-    const jit = amp * 0.35 * Math.sin(t * 29 + 0.7);
+    const jit = amp * 0.25 * Math.sin(t * 29 + 0.7);
     this.model.position.y = bob;
     this.model.rotation.x = this.pitch + jit * 0.5;
     this.model.rotation.z = this.roll + jit * 0.3;
