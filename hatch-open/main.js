@@ -11,7 +11,7 @@ import { CameraRig } from './game/camera.js';
 import { Effects } from './game/effects.js';
 import { Hud } from './game/hud.js';
 
-export const VERSION = '0.0.2';
+export const VERSION = '0.0.3';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -58,7 +58,7 @@ async function setup() {
   player = new Tank({ data: TANKS.pz4g, model: pz4.clone(true), team: 'ally', label: '플레이어' });
   tanks.push(player);
 
-  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.2)
+  // 시험용 표적 T-34 세 대 (움직이지 않음, 0.0.3)
   const targets = [
     { x: 25, z: -150, ry: Math.PI, cmd: false },         // 정면을 보여줌
     { x: -70, z: -115, ry: -Math.PI / 2, cmd: false },   // 측면을 보여줌
@@ -93,7 +93,7 @@ function shotTargets(owner) {
 // ---------- 시작 화면 ----------
 const splash = document.getElementById('splash');
 const title = document.getElementById('title');
-setTimeout(() => { splash.classList.add('gone'); title.style.display = 'grid'; }, 2600);
+setTimeout(() => { splash.classList.add('gone'); if (!started) title.style.display = 'grid'; }, 2600);
 title.addEventListener('click', () => {
   if (!player) return;
   title.style.display = 'none';
@@ -135,7 +135,7 @@ function frame() {
   const dt = Math.min(clock.getDelta(), 0.05);
 
   if (player && started) {
-    // 시점
+    // 시점: 마우스는 "목표 방향"을 움직인다
     rig.look(input.mouse.dx, input.mouse.dy);
     // 마우스 잠금이 안 될 때를 위한 방향키 시점 조작
     const kx = (input.down('ArrowRight') ? 1 : 0) - (input.down('ArrowLeft') ? 1 : 0);
@@ -143,6 +143,8 @@ function frame() {
     if (kx || ky) rig.look(kx * 600 * dt, ky * 300 * dt);
     const sight = input.mouse.right || input.down('ShiftLeft') || input.down('ShiftRight');
     rig.mode = sight ? 'sight' : 'third';
+    // 조준기에서는 목표 방향이 포보다 너무 앞서지 않게 (조준기는 포와 같은 속도로 돈다)
+    if (sight && (input.mouse.dx || input.mouse.dy || kx || ky)) rig.clampLead(player.gunRay().dir);
     hud.setSight(sight);
 
     // 조종
@@ -159,6 +161,7 @@ function frame() {
     rig.update(player, world.solids);
     const aim = rig.aimPoint(shotTargets(player));
     player.aimAt(aim, dt);
+    if (sight) rig.update(player, world.solids); // 포가 돈 뒤의 방향으로 조준기 화면을 맞춤 (한 프레임 늦음 방지)
     player.updateReload(dt);
 
     // 발사
@@ -170,14 +173,23 @@ function frame() {
       }
     }
 
-    // 포가 실제로 가리키는 곳 표시
-    const gr = player.gunRay();
-    gunRaycaster.set(gr.pos, gr.dir);
-    gunRaycaster.far = 1200;
-    const gh = gunRaycaster.intersectObjects(shotTargets(player), false)[0];
-    const gp = gh ? gh.point : gr.pos.clone().addScaledVector(gr.dir, 1000);
-    ndc.copy(gp).project(camera);
-    hud.gunMarker(ndc.z < 1 ? { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight } : null);
+    // 화면 표시: 3인칭에서는 노란 점 = 포가 실제로 가리키는 곳,
+    // 조준기에서는 화면 가운데가 곧 포이므로 둥근 테 = 돌리고 있는 목표 방향
+    let mark;
+    if (sight) {
+      mark = aim;
+    } else {
+      const gr = player.gunRay();
+      gunRaycaster.set(gr.pos, gr.dir);
+      gunRaycaster.far = 1200;
+      const gh = gunRaycaster.intersectObjects(shotTargets(player), false)[0];
+      mark = gh ? gh.point : gr.pos.clone().addScaledVector(gr.dir, 1000);
+    }
+    ndc.copy(mark).project(camera);
+    const onScreen = ndc.z < 1 ? { x: (ndc.x + 1) / 2 * innerWidth, y: (1 - ndc.y) / 2 * innerHeight } : null;
+    // 조준기에서 목표와 포가 거의 일치하면 테를 숨김
+    const settled = sight && onScreen && Math.hypot(onScreen.x - innerWidth / 2, onScreen.y - innerHeight / 2) < 3;
+    hud.gunMarker(settled ? null : onScreen, sight);
 
     // 그림자 범위를 플레이어 따라가게
     world.sun.position.copy(player.root.position).add(new THREE.Vector3(80, 120, 40));

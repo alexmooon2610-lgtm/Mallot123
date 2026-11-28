@@ -58,7 +58,8 @@ export class Hud {
   }
 
   // 포가 실제로 가리키는 곳 (화면 좌표). null이면 숨김.
-  gunMarker(screen) {
+  gunMarker(screen, wantMode = false) {
+    this.gunMark.classList.toggle('want', wantMode);
     if (!screen) { this.gunMark.style.display = 'none'; return; }
     this.gunMark.style.display = 'block';
     this.gunMark.style.left = `${screen.x}px`;
