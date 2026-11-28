@@ -13,8 +13,10 @@ import { Hud } from './game/hud.js';
 import { Particles } from './game/particles.js';
 import { TrackMarks } from './game/trackmarks.js';
 import { TankAI } from './game/ai.js';
+import { XRay } from './game/xray.js';
+import { Cracks } from './game/cracks.js';
 
-export const VERSION = '0.1.1';
+export const VERSION = '0.2.0';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -56,6 +58,9 @@ const tanks = [];
 const ais = []; // 적 인공지능 (0.1.0)
 let player = null;
 let now = 0; // 게임 시각 (초)
+let xray = null;   // O키 투시 화면 (0.2.0)
+const cracks = new Cracks(document.getElementById('cracks-third'), document.getElementById('cracks-sight'));
+const xrayEl = document.getElementById('xray'), xrayView = document.getElementById('xray-view');
 let viewMode = 'third'; // 'third' | 'hatch' (V 키, 0.1.1). 조준기는 누르는 동안만
 let started = false;
 let finished = false;
@@ -63,6 +68,7 @@ let finished = false;
 async function setup() {
   const [pz4, t34] = await Promise.all([loadModel(TANKS.pz4g.model), loadModel(TANKS.t34_1942.model)]);
 
+  xray = new XRay({ pz4g: pz4, t34_1942: t34 }); // 원본 모델 (Tank에 쓰기 전의 깨끗한 것)
   player = new Tank({ data: TANKS.pz4g, model: pz4.clone(true), team: 'ally', label: '플레이어' });
   tanks.push(player);
 
@@ -190,6 +196,7 @@ function frame() {
     if (input.hit('Digit2')) { player.selectNext('HE'); hud.toast('다음 탄: 고폭탄 (HE)', 'info'); }
     if (input.hit('KeyH')) document.getElementById('help').classList.toggle('open');
     if (finished && input.hit('KeyR')) location.reload();
+    if (input.hit('KeyO')) { xray.open = !xray.open; xrayEl.classList.toggle('open', xray.open); }
 
     // 카메라 → 조준점 → 포탑
     rig.update(player, world.solids);
@@ -228,6 +235,9 @@ function frame() {
     world.sun.target.position.copy(player.root.position);
 
     hud.status(player);
+    hud.parts(player);
+    cracks.sync(player);
+    if (xray.open) hud.xrayInfo(player);
 
     // 적 인공지능 (승부가 나면 멈춤)
     if (!finished) {
@@ -240,8 +250,10 @@ function frame() {
     rig.update(player, world.solids);
   }
 
-  // 모든 전차: 차체 출렁임, 매연, 궤도 먼지·자국
+  // 모든 전차: 부품(엔진 화재), 차체 출렁임, 매연, 궤도 먼지·자국
   for (const t of tanks) {
+    const note = started ? t.updateParts(dt) : null;
+    if (note) hud.toast(t === player ? `내 전차 · ${note}` : `${t.data.name} · ${note}`, t === player ? 'hurt' : 'module');
     t.updateBody(dt);
     t.emitEffects(dt, particles, marks);
   }
@@ -250,6 +262,7 @@ function frame() {
   fx.update(dt);
   input.endFrame();
   renderer.render(scene, camera);
+  if (player && started && xray.open) xray.render(dt, player, xrayView);
   requestAnimationFrame(frame);
 }
 
@@ -260,4 +273,4 @@ setup().catch((e) => {
 requestAnimationFrame(frame);
 
 // 자동 시험용 (헤드리스 브라우저에서 상태 확인)
-window.__ttangk = { VERSION, tanks: () => tanks, player: () => player, ais: () => ais, rig, input, start: () => title.click(), finished: () => finished };
+window.__ttangk = { VERSION, tanks: () => tanks, player: () => player, ais: () => ais, rig, input, start: () => title.click(), finished: () => finished, xray: () => xray, hud };

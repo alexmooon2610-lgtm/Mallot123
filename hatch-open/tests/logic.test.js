@@ -187,3 +187,41 @@ test('내부 판정 상자: 지나가면 맞음, 비껴가거나 짧으면 안 �
   assert.equal(rayHitsBox({ x: -3, y: 0, z: 0 }, { x: 1, y: 0, z: 0 }, half, 2), false); // 닿기 전에 멈춤
   assert.equal(rayHitsBox({ x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 1 }, half, 0.1), true);  // 안에서 출발
 });
+
+// ---------- 0.2.0 부품 체력 ----------
+import { createParts, levelOf, damagePart, engineSpeedMult, fireStep } from '../logic/parts.js';
+import { PARTS, PART_RULES } from '../data/parts.js';
+
+test('부품: 체력 비율에 따라 무색 → 노랑 → 주황 → 빨강 → 파손', () => {
+  const L = PART_RULES.levels;
+  assert.equal(levelOf(1, L), 'ok');
+  assert.equal(levelOf(0.6, L), 'light');
+  assert.equal(levelOf(0.3, L), 'heavy');
+  assert.equal(levelOf(0.1, L), 'critical');
+  assert.equal(levelOf(0, L), 'broken');
+});
+
+test('부품: 철갑탄 두 발이면 엔진 파손, 파손되면 못 달림', () => {
+  const parts = createParts(PARTS);
+  const e = parts.engine;
+  const d1 = damagePart(e, PART_RULES.damage.AP, PART_RULES.levels);
+  assert.equal(d1.broke, false);
+  assert.ok(engineSpeedMult(e, PART_RULES) < 1 && engineSpeedMult(e, PART_RULES) > 0);
+  const d2 = damagePart(e, PART_RULES.damage.AP, PART_RULES.levels);
+  assert.equal(d2.broke, true);
+  assert.equal(engineSpeedMult(e, PART_RULES), 0);
+});
+
+test('부품: 엔진 화재는 시간이 지나면 꺼지고, 타는 동안 엔진 체력이 깎임', () => {
+  const e = createParts(PARTS).engine;
+  e.fire = 2;
+  assert.equal(fireStep(e, 1, PART_RULES), false);
+  near(e.hp, 100 - PART_RULES.fireDps);
+  assert.equal(fireStep(e, 1.5, PART_RULES), true);
+  assert.equal(e.fire, 0);
+});
+
+test('부위 판정: 포신을 맞으면 포신', () => {
+  assert.equal(partFromNames(['gun_barrel', 'gun', 'turret']).part, 'barrel');
+  assert.equal(partFromNames(['mantlet', 'gun', 'turret']).part, 'mantlet');
+});

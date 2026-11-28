@@ -6,6 +6,8 @@ import { createLiner } from '../logic/liner.js';
 import { smoothTurn } from '../logic/turret.js';
 import { stepSpeed, approach, stepSpring } from '../logic/motion.js';
 import { Rolling } from './rolling.js';
+import { PARTS, PART_RULES } from '../data/parts.js';
+import { createParts, engineSpeedMult, fireStep, partLevel } from '../logic/parts.js';
 
 const KMH = 1 / 3.6;
 const DEG = Math.PI / 180;
@@ -47,6 +49,9 @@ export class Tank {
     this.liner = createLiner(GAME.linerPerZone);
     this.tracks = { L: true, R: true };
     this.vision = true;
+    this.parts = createParts(PARTS);   // 부품 체력 (0.2.0)
+    this.visionBroken = [];            // 깨진 관측창 [{name, side}] (내 전차면 화면에 금)
+    this.fireAcc = 0; this.engineSmokeAcc = 0;
     this.loadedType = 'AP';
     this.loadingType = null;
     this.nextType = 'AP';
@@ -71,6 +76,35 @@ export class Tank {
   }
 
   get alive() { return !this.liner.whiteFlag; }
+  get engineOk() { return this.parts.engine.hp > 0; }
+
+  // 궤도 끊어짐 (궤도·주행장치 피격)
+  breakTrack(side) {
+    this.tracks[side] = false;
+    this.parts[side === 'L' ? 'trackL' : 'trackR'].hp = 0;
+  }
+
+  // 관측창 하나가 깨짐. 처음 깨진 거면 true
+  breakVision(name, side) {
+    if (this.visionBroken.some((v) => v.name === name && v.side === side)) return false;
+    this.visionBroken.push({ name, side });
+    const p = this.parts.vision;
+    p.hp = Math.max(0, p.hp - PART_RULES.visionPerPort);
+    this.vision = p.hp > 0;
+    return true;
+  }
+
+  // 부품 시간 경과: 엔진 화재. 반환: 이번 프레임에 생긴 일 (화면 표시용)
+  updateParts(dt) {
+    const e = this.parts.engine;
+    if (e.fire > 0) {
+      const wasOk = e.hp > 0;
+      const out = fireStep(e, dt, PART_RULES);
+      if (wasOk && e.hp <= 0) return '화재로 엔진 파손';
+      if (out) return '엔진 화재 꺼짐';
+    }
+    return null;
+  }
   get mobile() { return this.tracks.L && this.tracks.R; }
 
   // 모델 크기에서 궤도·배기구 위치를 잰다 (전차 기준 좌표)
@@ -136,7 +170,7 @@ export class Tank {
     const back = new THREE.Vector3(0, 0, 1).applyAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     const rnd = (a) => (Math.random() - 0.5) * a;
 
-    if (this.alive) {
+    if (this.alive && this.engineOk) {
       // 매연: 가속할 때 짙고 많이, 공회전은 옅게
       const accelerating = this.throttle !== 0 && Math.abs(this.accelNow) > 0.3;
       const rate = accelerating ? 26 : 5 + sp * 0.8;
@@ -163,6 +197,8 @@ export class Tank {
         });
       }
     }
+
+    this.emitEngineDamage(dt, particles, rnd);
 
     // 궤도 먼지: 빠를수록 많이. 제자리 선회 때도 조금
     const turnSpeed = Math.abs(this.turnVel) * this.trackGauge * 0.5;
@@ -196,6 +232,43 @@ export class Tank {
     }
   }
 
+  // 엔진 피해 연출 (0.2.0): 손상되면 엔진 덮개에서 연기, 불이 붙으면 불꽃 + 검은 연기
+  emitEngineDamage(dt, particles, rnd) {
+    const e = this.parts.engine;
+    const level = partLevel(e, PART_RULES.levels);
+    if (level === 'ok' && e.fire <= 0) return;
+    const box = this.hitboxes.find((h) => h.part === 'engine');
+    const top = (dx = 0, dz = 0) => {
+      const p = box ? new THREE.Vector3(dx * box.half.x, box.half.y + 0.25, dz * box.half.z) : new THREE.Vector3(dx * 0.4, 1.4, 1.6 + dz * 0.4);
+      return (box ? box.node : this.model).localToWorld(p);
+    };
+    // 연기: 손상이 클수록 짙고 많이
+    const smokeRate = e.fire > 0 ? 22 : { light: 3, heavy: 6, critical: 10, broken: 12 }[level] || 0;
+    this.engineSmokeAcc += smokeRate * dt;
+    while (this.engineSmokeAcc >= 1) {
+      this.engineSmokeAcc -= 1;
+      const dark = e.fire > 0 || level === 'broken' || level === 'critical';
+      particles.spawn({
+        pos: top(rnd(1.6), rnd(1.6)), vel: new THREE.Vector3(rnd(0.6), 1.6 + Math.random(), rnd(0.6)),
+        size: dark ? 0.9 : 0.6, grow: dark ? 4.5 : 3, life: dark ? 4 : 2.6,
+        color: dark ? '#1f1d1b' : '#6d6a66', opacity: dark ? 0.6 : 0.35, drag: 0.6, rise: 0.5,
+      });
+    }
+    // 불꽃: 밝은 주황·노랑, 짧게 빠르게 솟음 (가산 혼합)
+    if (e.fire > 0) {
+      this.fireAcc += 110 * dt;
+      while (this.fireAcc >= 1) {
+        this.fireAcc -= 1;
+        const hot = Math.random() < 0.4;
+        particles.spawn({
+          pos: top(rnd(1.4), rnd(1.4)), vel: new THREE.Vector3(rnd(0.5), 1.8 + Math.random() * 1.6, rnd(0.5)),
+          size: 0.8 + Math.random() * 0.6, grow: -0.4, life: 0.5 + Math.random() * 0.4,
+          color: hot ? '#ffd45a' : '#ff6a1a', opacity: 0.95, drag: 1.5, rise: 2.5, additive: true,
+        });
+      }
+    }
+  }
+
   addCommandFlag() {
     // 지휘차 표시: 포탑 위 작은 붉은 깃발
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 1.4), new THREE.MeshLambertMaterial({ color: '#333' }));
@@ -223,12 +296,12 @@ export class Tank {
   // 0.0.5: 관성 — 페달을 떼면 미끄러지듯 천천히 서고, 선회도 서서히 붙고 서서히 멈춘다.
   drive(dt, throttle, steer, colliders, others) {
     const m = this.data.mobility;
-    if (!this.alive) { throttle = 0; steer = 0; }
+    if (!this.alive || !this.engineOk) { throttle = 0; steer = 0; } // 엔진이 파손되면 못 움직임 (포탑은 돎)
     if (!this.mobile) throttle = 0; // 궤도가 끊기면 전진·후진 불가 (제자리 회전만)
     this.throttle = throttle;
     const prevSpeed = this.speed;
     this.speed = stepSpeed(this.speed, throttle, {
-      vmax: m.maxSpeedKmh * KMH * GAME.speedScale,
+      vmax: m.maxSpeedKmh * KMH * GAME.speedScale * engineSpeedMult(this.parts.engine, PART_RULES),
       vrev: m.reverseKmh * KMH * GAME.speedScale,
       accel: m.accel, brake: m.brakeDecel, coast: m.coastDecel,
     }, dt);
@@ -299,7 +372,7 @@ export class Tank {
     }
   }
 
-  get ready() { return this.alive && this.reloadLeft <= 0 && this.loadedType; }
+  get ready() { return this.alive && this.parts.barrel.hp > 0 && this.reloadLeft <= 0 && this.loadedType; }
 
   // 탄 교체는 다음 탄부터 (이미 장전된 탄은 못 뺌)
   selectNext(type) { this.nextType = type; }

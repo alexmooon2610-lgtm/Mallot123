@@ -24,31 +24,36 @@
 | `index.html` | 화면 틀, HUD, Mallot 로고 화면, 제목 화면, Three.js 불러오기(importmap) |
 | `main.js` | 시작점. 모델 불러오기, 전차 배치, 게임 루프, 사격 연결 |
 | `data/tanks.js` | `GAME`(공통 규칙 수치), `SHELLS`, `TANKS`(4호 G형, T-34 1942) |
+| `data/parts.js` | `PARTS`(부품 목록·체력), `PART_RULES`(상태 단계, 탄종별 부품 피해, 엔진 속도 배율·화재, 전부 임시) |
 | `data/ai.js` | `AI_LEVELS.basic`: 인공지능 수치 (시야, 알아보는 시간, 조준 오차, 교전 거리 등, 전부 임시) |
 | `logic/armor.js` | `impactAngleDeg`, `effectiveThickness`, `resolveHit`, `zoneFromLocalNormal`, `partFromNames`, `rayHitsBox`(내부 판정 상자) |
 | `logic/turret.js` | `smoothTurn`: 포탑·포의 각속도를 가속·감속하며 목표로 (최고 속도, 미리 감속) |
 | `logic/motion.js` | `stepSpeed`(가속·관성·제동), `approach`(선회 관성), `stepSpring`(차체 출렁임) |
 | `logic/rolling.js` | `trackSpeeds`(좌우 궤도 속도), `pathTable`·`pointAt`(궤도 경로), `hornT`(가이드 혼 자리) |
 | `logic/ai.js` | 인공지능 판단 (행동 규범 1장 파악 → 조준 → 사격): `facingOf`, `spotStep`, `treeVisibility`, `chooseAimPart`, `leadPoint`, `spreadDeg`, `steerToward`, `mayFire` |
+| `logic/parts.js` | 부품 체력: `createParts`, `levelOf`/`partLevel`(정상·손상·심한 손상·위험·파손), `damagePart`, `engineSpeedMult`, `fireStep` |
 | `logic/liner.js` | `createLiner`, `applyLinerDamage` (구역별 체력, 취약화, 백기) |
 | `game/input.js` | 키보드·마우스 상태, 포인터 잠금 (막히면 끌기·방향키로 대체) |
 | `game/world.js` | 땅, 빛, 마을, 바위, 숲. 충돌 상자(`colliders`), 탄 판정 물체(`solids`), 인공지능 시선용 나무 위치(`trees`) |
 | `game/ai.js` | `TankAI`: 적 전차 한 대를 모는 인공지능. 상태 hold(살핌) / alert(포성 들음) / engage(발견·사격) / search(놓침). 시선 검사, 약점 조준, 포수 오차, 장애물 피하기 |
-| `game/tank.js` | `Tank`: 이동(관성), 충돌, 차체 출렁임·진동, 매연·궤도 먼지·자국, 포탑·포 조준(선회 속도·부앙 한계), 자동 장전, 탄 교체, 백기·지휘차 깃발, 표지 노드 읽기(`readMarkers`: 배기구·판정 상자·시점), `internalHits` |
+| `game/tank.js` | `Tank`: 이동(관성), 충돌, 차체 출렁임·진동, 매연·궤도 먼지·자국, 포탑·포 조준(선회 속도·부앙 한계), 자동 장전, 탄 교체, 백기·지휘차 깃발, 표지 노드 읽기(`readMarkers`: 배기구·판정 상자·시점), `internalHits`, 부품 상태(`parts`, `breakTrack`, `breakVision`, `updateParts` 화재), 엔진 연기·불꽃 |
 | `game/rolling.js` | `Rolling`: 모델 extras를 읽어 바퀴 회전, 궤도 텍스처 흘리기, 가이드 혼 이동 (규약: 프로젝트 문서 "전차 바퀴·궤도 굴리기 규약") |
 | `game/particles.js` | 연기·먼지 입자 (스프라이트 풀) |
 | `game/trackmarks.js` | 궤도 자국 (땅에 찍는 사각형, 링 버퍼 4000개) |
 | `game/projectiles.js` | 포탄 비행(중력)과 선분 충돌 검사 |
-| `game/combat.js` | 맞은 메시 → 부위·구역·입사각 → `logic/` 판정 → 라이너 피해·부위 고장 |
+| `game/combat.js` | 맞은 메시 → 부위·구역·입사각 → `logic/` 판정 → 라이너 피해, 궤도·관측창·포신, 관통 뒤 내부 부품(엔진·조준기·무전기) 피해·화재. 결과의 `notes`에 부품 변화 문장 |
 | `game/camera.js` | 3인칭 / 해치 노출(`cam_hatch`) / 포수 조준기(`cam_gunner`) 시점, 화면 가운데 조준점 |
+| `game/xray.js` | `XRay`: O키 투시 화면. 원본 모델을 복제해 구역 색 셰이더(라이너)와 부품 색으로 칠하고 자기 캔버스에 그림. `LEVEL_COLOR` |
+| `game/cracks.js` | `Cracks`: 관측창 깨짐 → 3인칭 화면 금(관측창 자리별 위치), 조준기 손상 → 조준기 금 |
+| `game/icons.js` | 부품 아이콘 SVG |
 | `game/effects.js` | 포구 화염, 착탄 연기, 합성 소리 |
-| `game/hud.js` | 상단 양쪽 전차(차종만), 내 전차 상태, 탄 상태, 판정 기록, 내 전차 피격 기록·붉은 번쩍임, 승리·패배 문구 |
+| `game/hud.js` | 상단 양쪽 전차(차종만), 내 전차 상태, 탄 상태, 판정 기록, 내 전차 피격 기록·붉은 번쩍임, 승리·패배 문구, 아래 부품 아이콘 줄, 투시 화면 글자 |
 
 ## 좌표·모델 규칙
 - 위 = +Y, 앞 = −Z, 접지면 Y = 0 (3D 모델 사양서와 같음).
 - 모델 노드: `turret`(피벗, Y축 회전, + = 왼쪽) → `gun`(피벗, X축 회전, + = 포구 위).
 - 부위 판정은 노드 이름 앞부분으로: `track_L/R`, `vision_*`, `mantlet`, `turret`, 나머지는 차체.
-- 표지 노드(메시 없음, extras → userData): `exhaust`(매연), `hitbox`(엔진·조준기·무전기 판정 상자, 관통 후 4 m 광선으로 검사), `camera`(hatch / gunner). 규약: 프로젝트 문서 `claude/전차-굴리기-규약.md`.
+- 표지 노드(메시 없음, extras → userData): `exhaust`(매연), `hitbox`(엔진·조준기·무전기 판정 상자, 관통 후 3 m 광선으로 검사), `camera`(hatch / gunner). 규약: 프로젝트 문서 `claude/전차-굴리기-규약.md`.
 - 장갑 구역은 맞은 면의 법선을 차체(포탑 부위는 포탑) 기준으로 바꿔서: 위 → 상부, 앞뒤 성분이 크면 전면/후면, 나머지 측면. 경사는 모델 형상의 법선에 이미 들어 있으므로 데이터에는 판 두께만 넣는다.
 
 ## 확인 방법

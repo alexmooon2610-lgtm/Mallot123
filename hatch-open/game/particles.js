@@ -29,13 +29,16 @@ export class Particles {
     }
   }
 
-  // o: { pos, vel, size, grow, life, color, opacity, drag, rise }
+  // o: { pos, vel, size, grow, life, color, opacity, drag, rise, additive }
   spawn(o) {
     const s = this.pool.pop();
     if (!s) return; // 입자가 모자라면 그냥 건너뜀
     s.visible = true;
     s.position.copy(o.pos);
     s.material.color.set(o.color);
+    // 불꽃처럼 빛나는 입자는 가산 혼합 (0.2.0)
+    const blend = o.additive ? THREE.AdditiveBlending : THREE.NormalBlending;
+    if (s.material.blending !== blend) { s.material.blending = blend; s.material.needsUpdate = true; }
     s.material.opacity = o.opacity;
     s.material.rotation = Math.random() * Math.PI * 2;
     s.scale.setScalar(o.size);

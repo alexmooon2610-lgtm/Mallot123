@@ -50,12 +50,14 @@ export function partFromNames(names) {
   if (has('track_L')) return { part: 'track', side: 'L' };
   if (has('track_R')) return { part: 'track', side: 'R' };
   if (has('vision_')) return { part: 'vision' };
+  // 포신 (0.2.0): 맞으면 포신 체력이 깎이고 탄은 거기서 멈춤
+  if (names.some((n) => n === 'gun_barrel' || n === 'gun_bore')) return { part: 'barrel' };
   if (has('mantlet')) return { part: 'mantlet' };
   if (has('turret')) return { part: 'turret' };
   return { part: 'hull' };
 }
 
-export const PART_LABEL = { gear: '주행장치', track: '궤도', vision: '관측창', mantlet: '포방패', turret: '포탑', hull: '차체' };
+export const PART_LABEL = { gear: '주행장치', track: '궤도', vision: '관측창', barrel: '포신', mantlet: '포방패', turret: '포탑', hull: '차체' };
 export const ZONE_LABEL = { front: '전면', side: '측면', rear: '후면', top: '상부' };
 export const RESULT_LABEL = { ricochet: '도탄', nonpen: '비관통', pen: '관통' };
 
