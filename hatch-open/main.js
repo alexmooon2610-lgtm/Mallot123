@@ -20,7 +20,7 @@ import { Cracks } from './game/cracks.js';
 import { MapPainter } from './game/mapdraw.js';
 import { OpTable } from './game/optable.js';
 
-export const VERSION = '0.3.0';
+export const VERSION = '1.0.1';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
