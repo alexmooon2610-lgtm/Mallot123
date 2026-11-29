@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>땅크 시제 0.0.10</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Black+Han+Sans&family=Montserrat:wght@800&family=Noto+Sans+KR:wght@400;700&display=swap">
+<style>
+/*
+VOICE: 학교 전차부 연습장 무전기 화면 — 투박하지만 귀여운 군용 장비 느낌
+IDEA: 전차 안 계기판 + 운동장 칠판 노란 분필
+PICTURE: 3D 연습장 전체가 화면, 계기판은 가장자리에
+COLOUR and TYPE: 어두운 올리브 판, 분필 노랑 강조, Black Han Sans 제목 + Noto Sans KR
+LAYOUT: 위 가운데 양쪽 전차, 왼쪽 아래 내 전차, 오른쪽 아래 탄약, 가운데 조준선
+*/
+:root{--panel:rgba(22,28,20,.78);--ink:#eef0e4;--quiet:#b9bfa8;--chalk:#f3d46b;--red:#e2584a;--ok:#8fc46a}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;overflow:hidden;background:#111;color:var(--ink);font:15px/1.45 'Noto Sans KR',system-ui,sans-serif}
+canvas#game{position:fixed;inset:0;width:100%;height:100%;display:block}
+.panel{position:fixed;z-index:2;background:var(--panel);border:1px solid rgba(243,212,107,.25);border-radius:10px;padding:10px 14px;backdrop-filter:blur(3px)}
+
+/* 위: 양쪽 참가 전차 */
+#roster{top:12px;left:50%;transform:translateX(-50%);display:flex;gap:14px;align-items:center;padding:6px 14px}
+#roster .side{display:flex;gap:6px;align-items:center}
+#roster .who{font-size:13px;color:var(--quiet)}
+.chip{font-size:13px;padding:2px 9px;border-radius:99px;background:#3d4a33;border:1px solid #6d7d55}
+#roster-enemy .chip{background:#4a2f2b;border-color:#8a4b42}
+.chip.cmd{box-shadow:0 0 0 2px var(--red) inset}
+.chip.out{opacity:.35;text-decoration:line-through}
+#roster .vs{font-family:'Black Han Sans',sans-serif;color:var(--chalk)}
+
+/* 왼쪽 아래: 내 전차 */
+#status{left:14px;bottom:14px;width:260px}
+#status h2{margin:0 0 6px;font:20px 'Black Han Sans',sans-serif;color:var(--chalk)}
+#status .row{display:flex;justify-content:space-between;font-size:13px;color:var(--quiet)}
+.liner{display:grid;grid-template-columns:44px 1fr;gap:4px 8px;align-items:center;margin:8px 0}
+.liner span{font-size:13px;color:var(--quiet)}
+.bar{height:8px;border-radius:4px;background:#2a3125;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ok);transition:width .2s}
+.bar.low i{background:var(--red)}
+#track-state.bad{color:var(--red);font-weight:700}
+
+/* 오른쪽 아래: 탄 */
+#ammo{right:14px;bottom:14px;width:290px}
+#ammo-now{font-weight:700}
+#ammo-next{font-size:13px;color:var(--quiet);margin-top:2px}
+#ammo .bar{margin-top:8px}
+#ammo .bar i{background:var(--chalk)}
+#ammo .keys{font-size:12px;color:var(--quiet);margin-top:6px}
+
+/* 아래 가운데: 부품 아이콘 줄 (0.2.0) */
+#parts{left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:6px;padding:8px 10px 6px}
+.part{position:relative;width:52px;display:flex;flex-direction:column;align-items:center;gap:3px;color:#e8e6dc}
+.part .icon{width:34px;height:26px}
+.part .icon svg{width:100%;height:100%;display:block}
+.part span{font-size:11px;color:var(--quiet);white-space:nowrap}
+.part .lamp{position:absolute;top:-2px;right:5px;width:8px;height:8px;border-radius:50%;background:#3a3f35;border:1px solid #20241d}
+.part.tone-warn{color:#f2d14b}.part.tone-bad{color:#e0453a}
+.part.broken .icon{opacity:.6}
+.part.broken .lamp{background:#ff3b2b;box-shadow:0 0 8px 2px rgba(255,59,43,.85);animation:lamp 1s steps(2) infinite}
+.part.fire .icon{color:#ffb020;animation:lamp .4s steps(2) infinite}
+@keyframes lamp{50%{opacity:.45}}
+#parts .hint{align-self:center;font-size:11px;color:var(--quiet);padding-left:4px;border-left:1px solid rgba(243,212,107,.2);margin-left:2px;line-height:1.3}
+
+/* O키 투시 화면 (0.2.0). 가운데 3D는 캔버스에 따로 그림 → 이 자리는 배경 없이 테두리만 */
+#xray{position:fixed;z-index:2;right:14px;bottom:140px;width:400px;display:none;pointer-events:none}
+#xray.open{display:block}
+#xray .xr-head,#xray .xr-foot{background:var(--panel);padding:6px 12px;border:1px solid rgba(243,212,107,.25)}
+#xray .xr-head{border-radius:10px 10px 0 0;font:16px 'Black Han Sans',sans-serif;color:var(--chalk);display:flex;justify-content:space-between}
+#xray .xr-head small{font:12px 'Noto Sans KR',sans-serif;color:var(--quiet)}
+#xray-view{height:240px;background:#151a14;border-left:1px solid rgba(243,212,107,.25);border-right:1px solid rgba(243,212,107,.25)}
+#xray .xr-foot{border-radius:0 0 10px 10px;font-size:12px}
+.xr-legend{display:flex;gap:10px;color:var(--quiet);margin-bottom:6px}
+.xr-legend i,.xr-zone i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
+.xr-zones{display:flex;gap:10px;margin-bottom:6px}
+#xray-list{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px}
+#xray-list div{display:flex;justify-content:space-between}
+#xray-list b{font-weight:700}
+
+/* 작전 테이블 (0.3.0) */
+#optable{position:fixed;inset:0;z-index:12;display:none;flex-direction:column;background:#2b2619;color:#efe9cf;font-family:'Noto Sans KR',sans-serif}
+.op-head{display:flex;align-items:baseline;gap:16px;padding:12px 20px 8px}
+.op-head h2{margin:0;font:28px 'Black Han Sans',sans-serif;color:var(--chalk)}
+.op-head span{color:#c9bf9c;font-size:14px}
+.op-body{flex:1;display:flex;gap:14px;padding:0 20px 18px;min-height:0}
+.op-map{flex:1;min-width:0;height:100%;border-radius:8px;box-shadow:0 6px 24px rgba(0,0,0,.5);cursor:crosshair;background:#d9cfb2}
+.op-side{width:300px;display:flex;flex-direction:column;gap:10px;overflow:auto}
+.op-list{display:flex;flex-direction:column;gap:4px}
+.op-row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid rgba(243,212,107,.2);background:rgba(255,255,255,.04);color:#efe9cf;font:14px 'Noto Sans KR',sans-serif;cursor:pointer;text-align:left}
+.op-row.sel{border-color:#f3d46b;background:rgba(243,212,107,.14)}
+.op-row span{color:#c9bf9c;font-size:13px}
+.op-label{font-size:13px;color:#c9bf9c;margin-bottom:4px}
+.op-acts{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.op-acts .op-label{width:100%}
+.op-acts button,.op-tools button{flex:1;padding:8px 6px;border-radius:8px;border:1px solid rgba(243,212,107,.3);background:rgba(255,255,255,.05);color:#efe9cf;font:600 14px 'Noto Sans KR',sans-serif;cursor:pointer}
+.op-acts button.on{background:#2a5bd7;border-color:#2a5bd7;color:#fff}
+.op-acts button:disabled{opacity:.4;cursor:default}
+.op-tools{display:flex;gap:6px}
+.op-help{margin:0;font-size:12px;color:#b7ad8b;line-height:1.5}
+.op-msg{min-height:20px;font-size:13px;color:#e8e1c6}
+.op-msg.bad{color:#ff8a7a}
+.op-go{padding:14px;border:0;border-radius:10px;background:#f3d46b;color:#1b1a10;font:24px 'Black Han Sans',sans-serif;cursor:pointer}
+
+/* 전투 중 지도 M (0.3.0) */
+#bmap{position:fixed;inset:6vh 0 0 0;margin:auto;width:min(60vw,62vh);height:86vh;z-index:4;display:none;pointer-events:none;border-radius:10px;overflow:hidden;box-shadow:0 8px 30px rgba(0,0,0,.6)}
+#bmap.open{display:block}
+#bmap canvas{width:100%;height:100%;display:block}
+
+/* 아군 번호표 (0.3.0) */
+#labels{position:fixed;inset:0;pointer-events:none;z-index:1}
+.tag{position:absolute;transform:translate(-50%,-100%);min-width:18px;padding:1px 6px;border-radius:9px;background:#2a5bd7;color:#fff;font:800 12px 'Noto Sans KR',sans-serif;text-align:center;box-shadow:0 1px 3px rgba(0,0,0,.5)}
+.tag.out{background:#8a857a}
+
+/* 쌓는 순서 (0.2.0): 캔버스 < 금·조준기 그늘(1) < 판(2) < 조준점·기록(3) < 제목(15)·로고(20) */
+#sight{z-index:1}
+#crosshair,#gunmark,#log,#banner,#hitflash{z-index:3}
+
+/* 유리 금 (0.2.0) */
+#cracks-third,#cracks-sight{position:fixed;inset:0;pointer-events:none;overflow:hidden;z-index:1}
+#cracks-sight{display:none;clip-path:circle(34vmin at 50% 50%)}
+#cracks-sight.dead{background:rgba(0,0,0,.42)}
+body.sight-on #cracks-third{display:none}
+body.sight-on #cracks-sight{display:block}
+
+/* 조준 */
+#crosshair{position:fixed;left:50%;top:50%;width:22px;height:22px;margin:-11px 0 0 -11px;border:2px solid rgba(255,255,255,.55);border-radius:50%;pointer-events:none}
+#crosshair.ready{border-color:var(--chalk)}
+#gunmark{position:fixed;width:10px;height:10px;margin:-5px 0 0 -5px;border-radius:50%;background:var(--chalk);box-shadow:0 0 0 2px rgba(0,0,0,.5);pointer-events:none;display:none}
+#gunmark.want{width:26px;height:26px;margin:-13px 0 0 -13px;background:none;border:2px solid rgba(243,212,107,.85);box-shadow:0 0 0 1px rgba(0,0,0,.6)}
+#sight{position:fixed;inset:0;pointer-events:none;display:none;
+  background:radial-gradient(circle at 50% 50%,transparent 0 34vmin,rgba(0,0,0,.92) 34.4vmin)}
+#sight::before,#sight::after{content:'';position:absolute;background:rgba(20,20,20,.9)}
+#sight::before{left:50%;top:calc(50% + 2vmin);width:2px;height:22vmin;margin-left:-1px}
+#sight::after{top:50%;left:calc(50% - 30vmin);width:28vmin;height:2px;box-shadow:32vmin 0 0 rgba(20,20,20,.9)}
+body.sight-on #crosshair{border-radius:0;width:6px;height:6px;margin:-3px 0 0 -3px;border:none;background:#111}
+
+/* 기록 */
+#log{position:fixed;top:64px;left:50%;transform:translateX(-50%);width:min(760px,92vw);display:flex;flex-direction:column;gap:6px;pointer-events:none}
+.toast{background:var(--panel);border-left:4px solid var(--quiet);border-radius:6px;padding:6px 12px;font-size:14px;transition:opacity .6s}
+.toast.pen{border-color:var(--ok)} .toast.nonpen{border-color:#c9a44a} .toast.ricochet{border-color:#9fd0ee}
+.toast.module{border-color:#d08bf0} .toast.flag{border-color:#fff;font-weight:700} .toast.info{border-color:var(--chalk)}
+.toast.fade{opacity:0}
+.toast.hurt{border-color:#e0453a;background:rgba(70,18,14,.82)}
+#banner{text-align:center}
+#banner small{display:block;font:700 18px 'Noto Sans KR',sans-serif;color:#efe9cf;text-shadow:0 2px 0 #000;margin-top:10px}
+#hitflash{position:fixed;inset:0;pointer-events:none;opacity:0;background:radial-gradient(circle at 50% 50%,transparent 40%,rgba(200,30,20,.55))}
+#hitflash.on{animation:hitflash .7s ease-out}
+#hitflash.soft{animation:hitsoft .45s ease-out}
+@keyframes hitflash{0%{opacity:1}100%{opacity:0}}
+@keyframes hitsoft{0%{opacity:.4}100%{opacity:0}}
+#banner{position:fixed;top:38%;left:50%;transform:translate(-50%,-50%);font:clamp(32px,6vw,64px) 'Black Han Sans',sans-serif;color:var(--chalk);text-shadow:0 4px 0 #000;display:none;pointer-events:none}
+
+/* 도움말 */
+#help-toggle{right:14px;top:12px;padding:6px 12px;cursor:pointer;font:inherit;color:var(--ink)}
+#help{position:fixed;right:14px;top:56px;width:280px;display:none}
+#help.open{display:block}
+#help dl{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;margin:0;font-size:13px}
+#help dt{color:var(--chalk);font-weight:700}
+#ver{position:fixed;left:14px;top:12px;font-size:12px;color:var(--ink);background:var(--panel);padding:3px 10px;border-radius:99px}
+
+/* 로고 화면 (Mallot, 필수) */
+#splash{position:fixed;inset:0;background:#fff;display:grid;place-items:center;z-index:20;transition:opacity .7s}
+#splash.gone{opacity:0;pointer-events:none}
+.mallot{text-align:center}
+.mallot b{display:block;font:clamp(44px,9vw,104px) 'Montserrat',sans-serif;color:#141414;letter-spacing:.02em}
+.mallot .lines{display:grid;gap:7px;margin:14px auto 0;width:clamp(180px,34vw,420px)}
+.mallot .lines i{display:block;height:7px;border-radius:4px;transform-origin:left;animation:draw .7s ease-out both}
+.mallot .lines i:nth-child(1){background:#d62f2f}
+.mallot .lines i:nth-child(2){background:#2a5bd7;animation-delay:.15s}
+.mallot .lines i:nth-child(3){background:#2f9e4a;animation-delay:.3s}
+@keyframes draw{from{transform:scaleX(0)}to{transform:scaleX(1)}}
+
+/* 제목 화면 */
+#title{position:fixed;inset:0;z-index:15;display:none;place-items:center;background:linear-gradient(180deg,rgba(10,14,9,.35),rgba(10,14,9,.85));cursor:pointer}
+#title .card{text-align:center;padding:24px}
+#title h1{margin:0;font:clamp(56px,11vw,120px)/1 'Black Han Sans',sans-serif;color:var(--chalk);text-shadow:0 5px 0 #2b2414}
+#title .sub{margin-top:8px;color:var(--ink);font-size:17px}
+#loading{margin-top:28px;display:inline-block;padding:10px 22px;border:2px solid var(--chalk);border-radius:99px;color:var(--chalk);font-weight:700}
+#title.ready #loading{background:var(--chalk);color:#1b1a10}
+#title .ctl{margin-top:18px;font-size:13px;color:var(--quiet)}
+@media(prefers-reduced-motion:reduce){.mallot .lines i{animation:none}}
+@media(max-width:700px){#status{width:200px}#ammo{width:210px}}
+</style>
+<script type="importmap">
+{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<canvas id="game"></canvas>
+
+<div id="ver">시제 1.0.1 · Mallot Soft</div>
+
+<div id="roster" class="panel">
+  <span class="who">아군</span><div class="side" id="roster-ally"></div>
+  <span class="vs">VS</span>
+  <div class="side" id="roster-enemy"></div><span class="who">적</span>
+</div>
+
+<div id="status" class="panel">
+  <h2 id="tank-name">4호 전차 G형</h2>
+  <div class="row"><span id="speed">0 km/h</span><span id="track-state">궤도 정상</span></div>
+  <div class="liner">
+    <span>전면</span><div class="bar"><i id="liner-front"></i></div>
+    <span>측면</span><div class="bar"><i id="liner-side"></i></div>
+    <span>후면</span><div class="bar"><i id="liner-rear"></i></div>
+    <span>상부</span><div class="bar"><i id="liner-top"></i></div>
+  </div>
+  <div class="row"><span>라이너 체력</span><span>0이면 백기</span></div>
+</div>
+
+<div id="ammo" class="panel">
+  <div id="ammo-now">장전됨 · 철갑탄 (AP)</div>
+  <div id="ammo-next">다음 탄: 철갑탄 (AP)</div>
+  <div class="bar"><i id="reload-bar" style="width:100%"></i></div>
+  <div class="keys">1 철갑탄 · 2 고폭탄 — 바꾼 탄은 다음 장전부터</div>
+</div>
+
+<div id="cracks-third"></div>
+<div id="cracks-sight"></div>
+<div id="sight"></div>
+<div id="crosshair"></div>
+<div id="gunmark"></div>
+<div id="parts" class="panel"><div class="hint">O<br>투시</div></div>
+<div id="xray">
+  <div class="xr-head">투시 <small>O 키로 닫기</small></div>
+  <div id="xray-view"></div>
+  <div class="xr-foot">
+    <div class="xr-legend"><span><i style="background:#e8e6dc"></i>정상</span><span><i style="background:#f2d14b"></i>손상</span><span><i style="background:#f08a2c"></i>심한 손상</span><span><i style="background:#e0453a"></i>위험·파손</span></div>
+    <div class="xr-zones" id="xray-zones"></div>
+    <div id="xray-list"></div>
+  </div>
+</div>
+<div id="log"></div>
+<div id="banner"></div>
+<div id="hitflash"></div>
+
+<button id="help-toggle" class="panel" type="button">조작 (H)</button>
+<div id="help" class="panel">
+  <dl>
+    <dt>W / S</dt><dd>전진 / 후진</dd>
+    <dt>A / D</dt><dd>차체 선회 (제자리 회전 가능)</dd>
+    <dt>마우스</dt><dd>시점·조준 (포탑이 따라 돎)</dd>
+    <dt>왼쪽 클릭</dt><dd>발사 (스페이스도 가능)</dd>
+    <dt>오른쪽 클릭</dt><dd>누르는 동안 포수 조준기 (Shift도 가능)</dd>
+    <dt>V</dt><dd>3인칭 ↔ 해치 노출 시점</dd>
+    <dt>O</dt><dd>투시: 구역별 라이너 체력, 부품 상태</dd>
+    <dt>M</dt><dd>지도: 아군 위치·경로, 우리 편이 본 적</dd>
+    <dt>1 / 2</dt><dd>다음 탄: 철갑탄 / 고폭탄</dd>
+    <dt>방향키</dt><dd>시점 돌리기 (마우스가 안 잠길 때)</dd>
+    <dt>Esc</dt><dd>마우스 풀기</dd>
+    <dt>R</dt><dd>승부가 난 뒤 다시 하기</dd>
+  </dl>
+  <p style="font-size:12px;color:var(--quiet);margin:8px 0 0">3인칭: 노란 점 = 포가 지금 실제로 가리키는 곳. 가운데 원과 겹치면 조준 완료. 조준기: 화면 가운데 십자선이 곧 포. 조준기는 포와 같이 천천히 돎. 마우스가 잠기지 않는 화면에서는 오른쪽 버튼을 누른 채 끌거나 방향키로 조준하세요.</p>
+</div>
+
+<div id="title">
+  <div class="card">
+    <h1>땅크</h1>
+    <div class="sub">(가제) · 시제 1.0.1 · 작전 테이블 · 6 대 6</div>
+    <div id="loading">전차 불러오는 중…</div>
+    <div class="ctl">WASD 이동 · 마우스 조준 · 클릭 발사 · 오른쪽 클릭 조준기 · V 해치 시점 · O 투시 · M 지도 · 1/2 탄 교체</div>
+  </div>
+</div>
+
+<div id="labels"></div>
+<div id="bmap"><canvas></canvas></div>
+<div id="optable"></div>
+
+<div id="splash"><div class="mallot"><b>Mallot</b><div class="lines"><i></i><i></i><i></i></div></div></div>
+
+<script type="module" src="./main.js"></script>
+</body>
+</html>
