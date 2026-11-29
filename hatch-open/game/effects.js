@@ -51,7 +51,11 @@ export class Effects {
   }
 
   impact(pos, kind) {
-    if (kind === 'ground') {
+    if (kind === 'water') {
+      // 물보라 (0.3.0): 흰 물기둥
+      this.puff(pos, '#e6eef0', 0.8, 0.9);
+      this.puff(pos.clone().add({ x: 0, y: 1.5, z: 0 }), '#cfdde0', 0.6, 1.4);
+    } else if (kind === 'ground') {
       this.puff(pos, '#8c7a5a', 1.0, 1.2);
     } else if (kind === 'ricochet') {
       this.puff(pos, '#fff2b0', 0.25, 0.25);

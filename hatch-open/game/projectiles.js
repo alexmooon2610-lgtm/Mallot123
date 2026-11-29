@@ -8,7 +8,6 @@ export class Projectiles {
   constructor(scene) {
     this.scene = scene;
     this.list = [];
-    this.ray = new THREE.Raycaster();
     this.tracerGeo = new THREE.CylinderGeometry(0.05, 0.05, 6, 6).rotateX(Math.PI / 2);
     this.tracerMat = new THREE.MeshBasicMaterial({ color: '#ffd27a' });
   }
@@ -23,7 +22,8 @@ export class Projectiles {
   }
 
   // targets: 탄이 맞을 수 있는 메시 목록 (발사한 전차는 빼고 넘김)
-  update(dt, getTargets, onHit) {
+  // world.raycast: 메시와 땅(높이 함수) 중 먼저 닿는 곳 (0.3.0)
+  update(dt, getTargets, onHit, world) {
     for (let i = this.list.length - 1; i >= 0; i--) {
       const p = this.list[i];
       const start = p.mesh.position.clone();
@@ -31,12 +31,10 @@ export class Projectiles {
       const end = start.clone().addScaledVector(p.vel, dt);
       const seg = end.clone().sub(start);
       const len = seg.length();
-      this.ray.set(start, seg.normalize());
-      this.ray.far = len;
-      const hits = this.ray.intersectObjects(getTargets(p.owner), false);
+      const hit = world.raycast(start, seg.normalize(), len, getTargets(p.owner));
       p.life += dt;
-      if (hits.length) {
-        onHit(p, hits[0], seg.clone());
+      if (hit) {
+        onHit(p, hit, seg.clone());
         this.remove(i);
       } else if (p.life > MAX_LIFE) {
         this.remove(i);

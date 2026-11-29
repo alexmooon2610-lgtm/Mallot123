@@ -225,3 +225,42 @@ test('부위 판정: 포신을 맞으면 포신', () => {
   assert.equal(partFromNames(['gun_barrel', 'gun', 'turret']).part, 'barrel');
   assert.equal(partFromNames(['mantlet', 'gun', 'turret']).part, 'mantlet');
 });
+
+// ---------- 0.3.0 지도·길찾기 ----------
+import { RIVER_PLAIN } from '../data/maps/riverplain.js';
+import { buildMapModel } from '../logic/mapgen.js';
+import { buildNavGrid, findPath, lineFree } from '../logic/pathfind.js';
+const MAP = buildMapModel(RIVER_PLAIN);
+const NAV = buildNavGrid(MAP);
+
+test('지도: 도로·철도가 강을 건너는 곳마다 다리, 철도는 마을을 지나지 않음', () => {
+  assert.ok(MAP.bridges.length >= 4);
+  assert.ok(MAP.bridges.some((b) => b.kind === 'rail'));
+  for (const h of MAP.houses) assert.ok(MAP.railDist(h.x, h.z) > 6, '집이 철도 위에 있음');
+  for (const h of MAP.houses) assert.ok(!MAP.waterAt(h.x, h.z), '집이 물 위에 있음');
+});
+
+test('지도: 다리 위는 물이 아님, 강 한가운데는 물', () => {
+  for (const b of MAP.bridges) assert.equal(MAP.waterAt(b.x, b.z), false);
+  const p = MAP.river.pts[10];
+  assert.equal(MAP.waterAt(p.x, p.z), MAP.onBridge(p.x, p.z) ? false : true);
+});
+
+test('길찾기: 출발 지역끼리 길이 있고, 강을 건널 때는 다리를 지남', () => {
+  const a = MAP.spawns.ally[0], e = MAP.spawns.enemy[0];
+  const path = findPath(NAV, a, e);
+  assert.ok(path && path.length >= 1);
+  // 경로의 모든 구간이 막힌 칸을 지나지 않음
+  let prev = path[0];
+  for (const q of path.slice(1)) { assert.ok(lineFree(NAV, prev, q)); prev = q; }
+  // 직선으로는 강을 건너지만 경로 점 중 하나는 다리 근처
+  assert.ok(path.some((q) => MAP.bridges.some((b) => Math.hypot(q.x - b.x, q.z - b.z) < b.halfLen + 15)));
+});
+
+test('길찾기: 강 한가운데를 찍으면 가까운 땅으로 바꿔서 찾음', () => {
+  const p = MAP.river.pts[6];
+  const path = findPath(NAV, MAP.spawns.enemy[0], p);
+  assert.ok(path);
+  const last = path[path.length - 1];
+  assert.equal(MAP.waterAt(last.x, last.z), false);
+});

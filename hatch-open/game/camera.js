@@ -48,7 +48,8 @@ export class CameraRig {
     this.pitch = Math.asin(Math.max(-1, Math.min(1, gunDir.y)));
   }
 
-  update(tank, solids) {
+  // world: game/world.js (땅 높이·건물). 0.3.0
+  update(tank, world) {
     const cam = this.camera;
     let viewDir;
     if (this.mode === 'sight') {
@@ -67,11 +68,9 @@ export class CameraRig {
       const pivot = tank.turretTopWorld();
       const want = pivot.clone().addScaledVector(viewDir, -this.dist).add(new THREE.Vector3(0, 1.2, 0));
       // 카메라가 땅이나 건물 속으로 들어가지 않게
-      this.ray.set(pivot, want.clone().sub(pivot).normalize());
-      this.ray.far = pivot.distanceTo(want);
-      const h = this.ray.intersectObjects(solids, false);
-      if (h.length) want.copy(h[0].point).addScaledVector(viewDir, 0.6);
-      want.y = Math.max(want.y, 0.8);
+      const h = world.raycast(pivot, want.clone().sub(pivot).normalize(), pivot.distanceTo(want));
+      if (h) want.copy(h.point).addScaledVector(viewDir, 0.6);
+      want.y = Math.max(want.y, world.height(want.x, want.z) + 0.8);
       cam.position.copy(want);
     }
     cam.updateProjectionMatrix();
@@ -79,15 +78,12 @@ export class CameraRig {
   }
 
   // 사수가 노리는 월드 위치: 카메라 위치에서 "목표 방향"으로 쏜 광선이 닿는 곳 (없으면 1 km 앞)
-  aimPoint(targets) {
+  aimPoint(world, targets) {
     const cam = this.camera;
     const dir = this.dirVec();
-    this.ray.set(cam.position, dir);
-    this.ray.far = 1500;
-    const h = this.ray.intersectObjects(targets, false);
     // 3인칭에서 카메라와 전차 사이에 걸린 것은 건너뛴다
     const minDist = this.mode === 'third' ? this.dist : 2;
-    const hit = h.find((x) => x.distance > minDist);
+    const hit = world.raycast(cam.position, dir, 1800, targets, minDist);
     return hit ? hit.point : cam.position.clone().addScaledVector(dir, 1000);
   }
 }

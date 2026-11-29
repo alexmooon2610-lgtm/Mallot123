@@ -21,11 +21,11 @@ export class TrackMarks {
     this.up = new THREE.Vector3(0, 1, 0);
   }
 
-  // 월드 위치 pos에 yaw 방향으로, 폭 width·길이 len 자국 하나
+  // 월드 위치 pos에 yaw 방향으로, 폭 width·길이 len 자국 하나. heightAt = 땅 높이 함수 (0.3.0)
   stamp(pos, yaw, width, len) {
     this.q.setFromAxisAngle(this.up, yaw);
     this.s.set(width, 1, len);
-    this.m.compose(new THREE.Vector3(pos.x, 0.015, pos.z), this.q, this.s);
+    this.m.compose(new THREE.Vector3(pos.x, (this.heightAt ? this.heightAt(pos.x, pos.z) : 0) + 0.04, pos.z), this.q, this.s);
     this.mesh.setMatrixAt(this.next, this.m);
     this.next = (this.next + 1) % this.max;
     this.mesh.count = Math.min(this.max, this.mesh.count + 1);

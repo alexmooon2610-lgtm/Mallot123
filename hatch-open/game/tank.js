@@ -294,7 +294,8 @@ export class Tank {
 
   // 조종: throttle −1~1 (W/S), steer −1~1 (A/D, +가 왼쪽)
   // 0.0.5: 관성 — 페달을 떼면 미끄러지듯 천천히 서고, 선회도 서서히 붙고 서서히 멈춘다.
-  drive(dt, throttle, steer, colliders, others) {
+  // world: game/world.js (0.3.0부터 지형·강·집은 world.model.blockedAt으로 막음)
+  drive(dt, throttle, steer, world, others) {
     const m = this.data.mobility;
     if (!this.alive || !this.engineOk) { throttle = 0; steer = 0; } // 엔진이 파손되면 못 움직임 (포탑은 돎)
     if (!this.mobile) throttle = 0; // 궤도가 끊기면 전진·후진 불가 (제자리 회전만)
@@ -315,26 +316,40 @@ export class Tank {
     const fwd = new THREE.Vector3(0, 0, -1).applyAxisAngle(new THREE.Vector3(0, 1, 0), this.root.rotation.y);
     const prev = this.root.position.clone();
     this.root.position.addScaledVector(fwd, this.speed * dt);
-    if (this.collides(colliders, others)) {
+    if (this.collides(world, others)) {
       this.root.position.copy(prev);
       this.pitchVel += -Math.sign(this.speed) * Math.min(0.6, Math.abs(this.speed) * 0.08); // 부딪히면 쿵
       this.speed *= -0.2;
     }
   }
 
-  collides(colliders, others) {
+  collides(world, others) {
     const p = this.root.position;
-    for (const c of colliders) {
-      const b = c.box;
-      const cx = Math.max(b.min.x, Math.min(p.x, b.max.x));
-      const cz = Math.max(b.min.z, Math.min(p.z, b.max.z));
-      if ((cx - p.x) ** 2 + (cz - p.z) ** 2 < this.radius ** 2) return true;
-    }
+    if (world.model.blockedAt(p.x, p.z, this.radius * 0.85)) return true; // 강(다리 빼고)·집·바위·지도 끝
     for (const o of others) {
       if (o === this) continue;
-      if (o.root.position.distanceToSquared(p) < (this.radius + o.radius) ** 2) return true;
+      const q = o.root.position;
+      if ((q.x - p.x) ** 2 + (q.z - p.z) ** 2 < (this.radius + o.radius) ** 2) return true;
     }
-    return Math.abs(p.x) > 395 || Math.abs(p.z) > 395;
+    return false;
+  }
+
+  // 땅 위에 올려놓기 (0.3.0): 높이를 따라가고, 앞뒤·좌우 높이 차로 차체를 기울인다
+  settle(world, dt) {
+    const p = this.root.position, h = world.height;
+    const yaw = this.root.rotation.y;
+    const fx = -Math.sin(yaw), fz = -Math.cos(yaw), rx = Math.cos(yaw), rz = -Math.sin(yaw);
+    const L = 2.6, Wd = 1.4;
+    const hf = h(p.x + fx * L, p.z + fz * L), hb = h(p.x - fx * L, p.z - fz * L);
+    const hr = h(p.x + rx * Wd, p.z + rz * Wd), hl = h(p.x - rx * Wd, p.z - rz * Wd);
+    const y = Math.max(h(p.x, p.z), (hf + hb + hr + hl) / 4);
+    const pitch = Math.atan2(hf - hb, 2 * L), roll = Math.atan2(hr - hl, 2 * Wd);
+    const k = this.settled ? Math.min(1, dt * 8) : 1;
+    p.y += (y - p.y) * k;
+    this.root.rotation.order = 'YXZ';
+    this.root.rotation.x += (pitch - this.root.rotation.x) * k;
+    this.root.rotation.z += (roll - this.root.rotation.z) * k;
+    this.settled = true;
   }
 
   // 월드 좌표 목표점으로 포탑과 포를 돌린다.
