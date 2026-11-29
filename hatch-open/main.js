@@ -16,7 +16,7 @@ import { TankAI } from './game/ai.js';
 import { XRay } from './game/xray.js';
 import { Cracks } from './game/cracks.js';
 
-export const VERSION = '0.2.0';
+export const VERSION = '0.2.1';
 
 const canvas = document.getElementById('game');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });

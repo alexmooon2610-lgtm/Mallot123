@@ -92,28 +92,25 @@ export class Hud {
     if (r.whiteFlag) this.toast(`${tankName} 백기!`, 'flag');
   }
 
-  // 화면 아래 부품 아이콘 줄 (0.2.0): 아이콘 색 = 상태 단계, 밑에 작은 체력바, 파손되면 빨간불
+  // 화면 아래 부품 아이콘 줄: 아이콘 색 = 무색·노랑·빨강 (0.2.1, 체력바 없앰), 파손되면 빨간불
+  // 조준기·관측창은 아이콘 줄에 안 나옴 (PARTS의 icon: false)
   buildParts() {
     const row = $('parts');
     this.partEls = {};
-    for (const d of PARTS) {
+    for (const d of PARTS.filter((x) => x.icon !== false)) {
       const el = document.createElement('div');
-      el.className = 'part lv-ok';
+      el.className = 'part tone-ok';
       el.title = d.label;
       const lamp = document.createElement('i');
       lamp.className = 'lamp';
       const icon = document.createElement('div');
       icon.className = 'icon';
       icon.innerHTML = PART_ICONS[d.id]; // 코드 안의 고정 SVG (사용자 입력 아님)
-      const bar = document.createElement('div');
-      bar.className = 'pbar';
-      const fill = document.createElement('b');
-      bar.append(fill);
       const name = document.createElement('span');
       name.textContent = d.label.replace('왼쪽 ', '왼').replace('오른쪽 ', '오른');
-      el.append(lamp, icon, bar, name);
+      el.append(lamp, icon, name);
       row.append(el);
-      this.partEls[d.id] = { el, fill, key: '' };
+      this.partEls[d.id] = { el, key: '' };
     }
     const hint = row.querySelector('.hint');
     if (hint) row.append(hint); // "O 투시" 안내는 맨 끝
@@ -164,13 +161,14 @@ export class Hud {
   parts(tank) {
     if (!this.partEls) this.buildParts();
     for (const d of PARTS) {
-      const p = tank.parts[d.id], ui = this.partEls[d.id];
+      const ui = this.partEls[d.id];
+      if (!ui) continue;
+      const p = tank.parts[d.id];
       const lv = partLevel(p, PART_RULES.levels);
       const key = `${lv}|${Math.round(p.hp)}|${p.fire > 0}`;
       if (key === ui.key) continue;
       ui.key = key;
-      ui.el.className = `part lv-${lv}${p.fire > 0 ? ' fire' : ''}`;
-      ui.fill.style.width = `${(p.hp / p.max) * 100}%`;
+      ui.el.className = `part tone-${PART_RULES.iconTone[lv]}${lv === 'broken' ? ' broken' : ''}${p.fire > 0 ? ' fire' : ''}`;
       ui.el.title = `${d.label} · 체력 ${Math.round(p.hp)} / ${p.max}${p.fire > 0 ? ' · 화재 중' : ''}`;
     }
   }

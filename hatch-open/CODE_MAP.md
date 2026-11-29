@@ -24,7 +24,7 @@
 | `index.html` | 화면 틀, HUD, Mallot 로고 화면, 제목 화면, Three.js 불러오기(importmap) |
 | `main.js` | 시작점. 모델 불러오기, 전차 배치, 게임 루프, 사격 연결 |
 | `data/tanks.js` | `GAME`(공통 규칙 수치), `SHELLS`, `TANKS`(4호 G형, T-34 1942) |
-| `data/parts.js` | `PARTS`(부품 목록·체력), `PART_RULES`(상태 단계, 탄종별 부품 피해, 엔진 속도 배율·화재, 전부 임시) |
+| `data/parts.js` | `PARTS`(부품 목록·체력), `PART_RULES`(상태 단계, 아이콘 세 가지 색 `iconTone`, 탄종별 부품 피해, 엔진 속도 배율·화재, 전부 임시) |
 | `data/ai.js` | `AI_LEVELS.basic`: 인공지능 수치 (시야, 알아보는 시간, 조준 오차, 교전 거리 등, 전부 임시) |
 | `logic/armor.js` | `impactAngleDeg`, `effectiveThickness`, `resolveHit`, `zoneFromLocalNormal`, `partFromNames`, `rayHitsBox`(내부 판정 상자) |
 | `logic/turret.js` | `smoothTurn`: 포탑·포의 각속도를 가속·감속하며 목표로 (최고 속도, 미리 감속) |
@@ -47,7 +47,7 @@
 | `game/cracks.js` | `Cracks`: 관측창 깨짐 → 3인칭 화면 금(관측창 자리별 위치), 조준기 손상 → 조준기 금 |
 | `game/icons.js` | 부품 아이콘 SVG |
 | `game/effects.js` | 포구 화염, 착탄 연기, 합성 소리 |
-| `game/hud.js` | 상단 양쪽 전차(차종만), 내 전차 상태, 탄 상태, 판정 기록, 내 전차 피격 기록·붉은 번쩍임, 승리·패배 문구, 아래 부품 아이콘 줄, 투시 화면 글자 |
+| `game/hud.js` | 상단 양쪽 전차(차종만), 내 전차 상태, 탄 상태, 판정 기록, 내 전차 피격 기록·붉은 번쩍임, 승리·패배 문구, 아래 부품 아이콘 줄(조준기·관측창 제외, 무색·노랑·빨강), 투시 화면 글자 |
 
 ## 좌표·모델 규칙
 - 위 = +Y, 앞 = −Z, 접지면 Y = 0 (3D 모델 사양서와 같음).
