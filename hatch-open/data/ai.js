@@ -24,6 +24,10 @@ export const AI_LEVELS = {
     hearRange: 600,       // 임시: 포성이 들리는 거리
     hearErrDeg: 12,       // 임시: 포성으로 짐작한 방향 오차(도) (규범: 포성은 방향만 알려줌)
     commandHoldRange: 260, // 임시: 지휘차는 이 거리보다 가까이 가지 않음
+    // 1.1.0 자율 전술 판단
+    combatRange: 170,          // 임시: 전투 시 선호 교전 거리
+    tooCloseRange: 95,         // 임시: 이 거리 안으로 접근하면 거리를 벌림
+    tacticalArriveRadius: 12,  // 임시: 전술 위치 도착 판정
     // 0.3.0 작전 따르기
     ambushRange: 220,     // 임시: 매복 중에는 적이 이 거리 안에 들어오거나 내가 맞기 전까지 쏘지 않음
     nodeRadius: 7,        // 임시: 경로 점에 이만큼 다가가면 다음 점으로
