@@ -38,6 +38,7 @@ export class TankAI {
     this.tacticalTarget = null;
     this.tacticalTargetPos = null;
     this.tacticalAge = 0;
+    this.tacticalRetryLeft = 0;
     this.tacticalReason = 'none';
     this.soundGoal = null;
     this.soundPath = null;
@@ -57,6 +58,7 @@ export class TankAI {
     this.tacticalTarget = null;
     this.tacticalTargetPos = null;
     this.tacticalAge = 0;
+    this.tacticalRetryLeft = 0;
     this.soundGoal = null;
     this.soundPath = null;
     this.autoGoal = null;
@@ -385,9 +387,9 @@ export class TankAI {
       this.tacticalGoal = null;
       this.tacticalPath = null;
       this.tacticalAge = 0;
+      this.tacticalRetryLeft = 0;
       this.tacticalTarget = target;
       this.tacticalTargetPos = { x: target.root.position.x, z: target.root.position.z };
-      this.tacticalAge = 0;
       this.tacticalReason = 'hold-fire-position';
       return null;
     }
@@ -395,13 +397,18 @@ export class TankAI {
     if (this.tacticalTarget !== target) {
       this.tacticalGoal = null;
       this.tacticalPath = null;
+      this.tacticalTargetPos = null;
+      this.tacticalRetryLeft = 0;
+      this.tacticalAge = 0;
     }
     this.tacticalTarget = target;
+    this.tacticalRetryLeft = Math.max(0, this.tacticalRetryLeft - dt);
 
     const targetShifted = this.tacticalTargetPos &&
       Math.hypot(target.root.position.x - this.tacticalTargetPos.x, target.root.position.z - this.tacticalTargetPos.z) > 38;
     const reached = this.tacticalGoal && Math.hypot(this.tacticalGoal.x - me.x, this.tacticalGoal.z - me.z) < this.L.tacticalArriveRadius;
     // 표적이 크게 움직이거나 4초가 지나면 새 지형·사격선을 평가한다.
+    if (!this.tacticalGoal && this.tacticalRetryLeft > 0 && !targetShifted) return null;
     if (!this.tacticalGoal || reached || targetShifted || this.tacticalAge > 4) {
       const desired = tooClose
         ? Math.max(this.L.tooCloseRange + 25, this.L.holdRange * 0.9)
@@ -417,6 +424,9 @@ export class TankAI {
       } else {
         this.tacticalGoal = null;
         this.tacticalPath = null;
+        this.tacticalTargetPos = { x: target.root.position.x, z: target.root.position.z };
+        this.tacticalAge = 0;
+        this.tacticalRetryLeft = 1.25; // 실패한 후보 탐색은 초당 1회 미만으로 제한
         this.tacticalReason = 'no-safe-position';
         return null;
       }
