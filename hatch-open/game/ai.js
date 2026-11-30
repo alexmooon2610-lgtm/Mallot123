@@ -32,6 +32,15 @@ export class TankAI {
     this.checkLeft = Math.random() * 0.25;
     this.stuck = 0; this.reverseLeft = 0; this.reverseSteer = 1; this.unstuckCount = 0;
     this.ray = new THREE.Raycaster();
+    this.tacticalGoal = null;
+    this.tacticalPath = null;
+    this.tacticalIndex = 0;
+    this.tacticalTarget = null;
+    this.tacticalReason = 'none';
+    this.soundGoal = null;
+    this.soundPath = null;
+    this.soundIndex = 0;
+    this.autoGoal = null;
     this.debug = {};
     this.setPlan(plan);
   }
@@ -40,7 +49,14 @@ export class TankAI {
     this.plan = plan && plan.points && plan.points.length ? plan : null;
     this.wp = 0;
     this.path = null;
-    this.state = this.plan ? 'route' : 'hold';
+    this.tacticalGoal = null;
+    this.tacticalPath = null;
+    this.tacticalIndex = 0;
+    this.tacticalTarget = null;
+    this.soundGoal = null;
+    this.soundPath = null;
+    this.autoGoal = null;
+    this.state = this.plan ? 'route' : 'auto';
   }
 
   get action() { return this.plan ? this.plan.action : 'watch'; }
@@ -64,6 +80,8 @@ export class TankAI {
     const guess = dist * (0.7 + Math.random() * 0.6);
     this.alertAt = new THREE.Vector3(me.x + Math.sin(bearing) * guess, 0, me.z + Math.cos(bearing) * guess);
     this.alertLeft = 8;
+    this.soundGoal = null;
+    this.soundPath = null;
   }
 
   // 맞았다: 탄이 날아온 쪽을 짐작하고, 매복이면 들킨 것으로 보고 쏘기 시작
@@ -206,7 +224,11 @@ export class TankAI {
     else if (this.state === 'engage') {
       // 적을 놓친 지 조금 지나면 하던 일로 돌아감
       const c = this.target && this.contacts.get(this.target);
-      if (!this.target || !c || c.lostFor > L.resumeSec) this.state = this.plan && this.wp < this.plan.points.length ? 'route' : 'hold';
+      if (!this.target || !c || c.lostFor > L.resumeSec) {
+        this.state = this.plan && this.wp < this.plan.points.length ? 'route' : this.plan ? 'hold' : 'auto';
+        this.tacticalGoal = null;
+        this.tacticalPath = null;
+      }
     }
 
     // ---- 2. 조준 ----
@@ -252,70 +274,277 @@ export class TankAI {
     Object.assign(this.debug, { state: this.state, wp: this.wp, target: target ? target.label || target.data.name : null, aimSec: this.aimSec, alignDeg });
   }
 
+  // 후보 위치에서 표적을 볼 수 있는가. 언덕·건물·바위는 막고 나무는 시야를 낮춘다.
+  lineFromPosition(x, z, target, world) {
+    const origin = new THREE.Vector3(x, world.height(x, z) + 2.1, z);
+    const tp = target.root.position;
+    const pts = [target.turretTopWorld(), new THREE.Vector3(tp.x, tp.y + 1.1, tp.z)];
+    for (const p of pts) {
+      const seg = p.clone().sub(origin);
+      const len = seg.length();
+      if (len > this.L.sightRange || len < 1) continue;
+      if (world.terrainBlocks(origin, p)) continue;
+      this.ray.set(origin, seg.divideScalar(len));
+      this.ray.far = len - 0.5;
+      if (this.ray.intersectObjects(world.solids, false).length) continue;
+      if (treeVisibility(origin, p, world.trees, this.L.treeCover) > 0.06) return true;
+    }
+    return false;
+  }
+
+  // 명령이 없는 전차도 멈춰 서 있지 않는다. 적 스폰 방향의 중앙 집결선까지 자율 전진한다.
+  // 적의 현재 위치를 미리 아는 것이 아니라 지도에 정의된 상대 진영 방향만 사용한다.
+  autonomousGoal(ctx) {
+    if (this.autoGoal) return this.autoGoal;
+    const m = ctx.world.model;
+    const opposing = m.spawns[this.tank.team === 'ally' ? 'enemy' : 'ally'] || [];
+    if (!opposing.length) return { x: 0, z: 0 };
+    const foe = opposing.reduce((a, p) => ({ x: a.x + p.x / opposing.length, z: a.z + p.z / opposing.length }), { x: 0, z: 0 });
+    const me = this.tank.root.position;
+    const dx = foe.x - me.x, dz = foe.z - me.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const id = Number((this.tank.label || '').match(/\d+/)?.[0] || 1);
+    const lane = ((id - 1) % 3 - 1) * 34 + (Math.floor((id - 1) / 3) * 18);
+    const ratio = Math.min(0.58, 520 / len);
+    this.autoGoal = {
+      x: me.x + dx * ratio - dz / len * lane,
+      z: me.z + dz * ratio + dx / len * lane,
+    };
+    return this.autoGoal;
+  }
+
+  // 사격 위치를 고른다. 전차가 막힌 지형을 피하면서 사거리·표적 방호 방향·아군 간격을 고려한다.
+  chooseTacticalPosition(target, ctx, desiredRange, wantFlank) {
+    const t = this.tank, me = t.root.position, tp = target.root.position;
+    const world = ctx.world, model = world.model;
+    target.root.updateMatrixWorld(true);
+    const candidates = [];
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4;
+      const x = tp.x + Math.cos(a) * desiredRange;
+      const z = tp.z + Math.sin(a) * desiredRange;
+      if (model.blockedAt(x, z, t.radius + 0.5)) continue;
+      if (!this.lineFromPosition(x, z, target, world)) continue;
+
+      const local = target.root.worldToLocal(new THREE.Vector3(x, world.height(x, z) + 1.5, z));
+      const aspect = facingOf(local.x, local.z);
+      const travel = Math.hypot(x - me.x, z - me.z);
+      let score = -travel * 0.0025;
+      score -= Math.abs(Math.hypot(x - tp.x, z - tp.z) - desiredRange) * 0.025;
+      if (wantFlank) score += aspect === 'rear' ? 3.2 : aspect === 'side' ? 2.1 : -2.8;
+      else score += aspect === 'rear' ? 0.8 : aspect === 'side' ? 0.5 : 0;
+
+      // 아군과 한 점에 뭉치지 않고, 이미 발견한 다른 적의 사격선도 피한다.
+      for (const ally of ctx.tanks) {
+        if (ally === t || ally.team !== t.team || !ally.alive) continue;
+        const d = Math.hypot(x - ally.root.position.x, z - ally.root.position.z);
+        if (d < 34) score -= (34 - d) * 0.075;
+      }
+      for (const [enemy, c] of this.contacts) {
+        if (enemy === target || !enemy.alive || c.spot < 0.65 || c.lostFor > this.L.loseSec) continue;
+        if (this.lineFromPosition(x, z, enemy, world)) score -= 2.0;
+        else score += 0.45;
+      }
+
+      // 약간 높은 지점은 시야 확보에 유리하되, 고지만 무조건 선택하지 않도록 보너스는 작게 둔다.
+      score += Math.max(-0.3, Math.min(0.7, (world.height(x, z) - tp.y) * 0.08));
+      candidates.push({ x, z, score, aspect });
+    }
+    candidates.sort((a, b) => b.score - a.score);
+
+    // 상위 후보만 실제 A* 경로를 확인한다. 도달 불가능한 강 건너편 후보는 제외된다.
+    for (const c of candidates.slice(0, 5)) {
+      const path = findPath(world.nav, me, c);
+      if (path && path.length) return { goal: { x: c.x, z: c.z }, path, reason: wantFlank ? 'flank' : 'reposition' };
+    }
+
+    // 시야가 트인 후보가 없으면 목표를 향해 무리하게 직진하지 않고, 현재 위치를 유지한다.
+    return null;
+  }
+
+  // 전투 중에는 정지 사격만 하지 않는다. 지나치게 멀거나 가깝거나, 사선이 막히거나,
+  // 정면 장갑을 관통하지 못하면 사격 위치를 다시 고른다.
+  combatMove(target, ctx) {
+    const t = this.tank, me = t.root.position;
+    const dist = me.distanceTo(target.root.position);
+    const laneClear = this.lineOfFireClear(target, ctx, dist);
+    const tooFar = dist > this.L.approachRange;
+    const tooClose = dist < this.L.tooCloseRange;
+    const wantFlank = this.aimPart && this.aimPart.part === 'track' && dist < this.L.sightRange * 0.85;
+    const needMove = tooFar || tooClose || !laneClear || wantFlank;
+
+    if (!needMove) {
+      this.tacticalGoal = null;
+      this.tacticalPath = null;
+      this.tacticalTarget = target;
+      this.tacticalReason = 'hold-fire-position';
+      return null;
+    }
+
+    if (this.tacticalTarget !== target) {
+      this.tacticalGoal = null;
+      this.tacticalPath = null;
+    }
+    this.tacticalTarget = target;
+
+    const reached = this.tacticalGoal && Math.hypot(this.tacticalGoal.x - me.x, this.tacticalGoal.z - me.z) < this.L.tacticalArriveRadius;
+    if (!this.tacticalGoal || reached) {
+      const desired = tooClose
+        ? Math.max(this.L.tooCloseRange + 25, this.L.holdRange * 0.9)
+        : Math.min(this.L.holdRange, this.L.combatRange);
+      const choice = this.chooseTacticalPosition(target, ctx, desired, wantFlank);
+      if (choice) {
+        this.tacticalGoal = choice.goal;
+        this.tacticalPath = choice.path;
+        this.tacticalIndex = 0;
+        this.tacticalReason = choice.reason;
+      } else {
+        this.tacticalGoal = null;
+        this.tacticalPath = null;
+        this.tacticalReason = 'no-safe-position';
+        return null;
+      }
+    }
+
+    if (!this.tacticalPath || !this.tacticalPath.length) return null;
+    while (this.tacticalIndex < this.tacticalPath.length - 1) {
+      const p = this.tacticalPath[this.tacticalIndex];
+      if (Math.hypot(p.x - me.x, p.z - me.z) > this.L.nodeRadius) break;
+      this.tacticalIndex++;
+    }
+    const node = this.tacticalPath[this.tacticalIndex];
+    const wantYaw = this.avoid(yawTo(node.x - me.x, node.z - me.z), ctx);
+    const s = steerToward(t.root.rotation.y, wantYaw);
+    const remaining = Math.hypot(this.tacticalGoal.x - me.x, this.tacticalGoal.z - me.z);
+    return { throttle: s.pedal * (remaining < 28 ? 0.55 : 1), steer: s.steer };
+  }
+
+  // 포성이나 마지막으로 본 적의 위치를 확인하러 간다. 들은 방향은 오차가 있으므로 근처에서 멈춘다.
+  investigateMove(point, ctx) {
+    const t = this.tank, me = t.root.position;
+    const dx = me.x - point.x, dz = me.z - point.z;
+    const len = Math.hypot(dx, dz) || 1;
+    const goal = { x: point.x + dx / len * 42, z: point.z + dz / len * 42 };
+    if (Math.hypot(goal.x - me.x, goal.z - me.z) < 24) {
+      this.soundGoal = null; this.soundPath = null;
+      return null;
+    }
+    if (!this.soundGoal || Math.hypot(this.soundGoal.x - goal.x, this.soundGoal.z - goal.z) > 25) {
+      this.soundGoal = goal;
+      this.soundPath = findPath(ctx.world.nav, me, goal);
+      this.soundIndex = 0;
+    }
+    if (!this.soundPath || !this.soundPath.length) return null;
+    while (this.soundIndex < this.soundPath.length - 1) {
+      const p = this.soundPath[this.soundIndex];
+      if (Math.hypot(p.x - me.x, p.z - me.z) > this.L.nodeRadius) break;
+      this.soundIndex++;
+    }
+    const node = this.soundPath[this.soundIndex];
+    const wantYaw = this.avoid(yawTo(node.x - me.x, node.z - me.z), ctx);
+    const s = steerToward(t.root.rotation.y, wantYaw);
+    return { throttle: s.pedal * 0.75, steer: s.steer };
+  }
+
   xz(v) { return [v.x, v.z]; }
 
   move(dt, ctx, target) {
     const t = this.tank, L = this.L, me = t.root.position;
     let throttle = 0, steer = 0;
 
+    if (!this.alertLeft) { this.soundGoal = null; this.soundPath = null; }
     if (this.reverseLeft > 0) {
-      // 막혀서 못 가면 잠깐 뒤로 빼면서 튼다
       this.reverseLeft -= dt;
       throttle = -1; steer = this.reverseSteer;
-    } else if (this.state === 'route' && t.mobile) {
-      const goal = this.plan.points[this.wp];
-      if (!this.path) {
-        this.path = findPath(ctx.world.nav, me, goal) || [goal];
-        this.pi = 0;
+    } else if (this.state === 'engage' && target) {
+      const maneuver = this.combatMove(target, ctx);
+      if (maneuver) {
+        throttle = maneuver.throttle;
+        steer = maneuver.steer;
+      } else {
+        // 발사 위치가 충분하면 정지하고 차체 정면을 적에게 둔다.
+        if (t.speed > 0.5) throttle = -1;
+        else if (t.speed < -0.5) throttle = 1;
+        const s = steerToward(t.root.rotation.y, yawTo(target.root.position.x - me.x, target.root.position.z - me.z));
+        if (Math.abs(s.diff) > 30 * DEG) steer = s.steer;
       }
-      let node = this.path[this.pi];
-      const dNode = Math.hypot(node.x - me.x, node.z - me.z);
-      const last = this.pi >= this.path.length - 1;
-      if (dNode < (last ? L.arriveRadius : L.nodeRadius)) {
-        if (!last) { this.pi++; node = this.path[this.pi]; }
-        else {
-          // 경유점 도착
-          this.wp++; this.path = null;
-          if (this.wp >= this.plan.points.length) this.state = 'hold';
+    } else if (!target && this.alertLeft > 0 && this.alertAt && (!this.plan || this.state === 'hold' || this.state === 'auto')) {
+      const search = this.investigateMove(this.alertAt, ctx);
+      if (search) { throttle = search.throttle; steer = search.steer; }
+    } else if (!target && this.target) {
+      const c = this.contacts.get(this.target);
+      if (c && c.spot >= 1 && c.lostFor < this.L.loseSec && (!this.plan || this.state === 'hold' || this.state === 'auto')) {
+        const search = this.investigateMove(c.last, ctx);
+        if (search) { throttle = search.throttle; steer = search.steer; }
+      }
+    } else if ((this.state === 'route' || this.state === 'auto') && t.mobile) {
+      const autonomous = this.state === 'auto';
+      const goal = autonomous ? this.autonomousGoal(ctx) : this.plan.points[this.wp];
+      if (!goal) {
+        this.state = 'hold';
+      } else {
+        if (!this.path) {
+          this.path = findPath(ctx.world.nav, me, goal);
+          this.pi = 0;
+          if (!this.path || !this.path.length) this.path = null;
+        }
+        if (this.path) {
+          let node = this.path[this.pi];
+          const dNode = Math.hypot(node.x - me.x, node.z - me.z);
+          const last = this.pi >= this.path.length - 1;
+          if (dNode < (last ? L.arriveRadius : L.nodeRadius)) {
+            if (!last) { this.pi++; node = this.path[this.pi]; }
+            else if (autonomous) {
+              this.path = null;
+              this.state = 'hold';
+              this.autoGoal = null;
+            } else {
+              this.wp++; this.path = null;
+              if (this.wp >= this.plan.points.length) this.state = 'hold';
+            }
+          }
+          if (this.state === 'route' || this.state === 'auto') {
+            // 앞 전차가 움직이고 있으면 잠시 기다리되, 오래 막히면 우회한다.
+            const yaw0 = t.root.rotation.y, fx = -Math.sin(yaw0), fz = -Math.cos(yaw0);
+            const ahead = ctx.tanks.find((o) => {
+              if (o === t) return false;
+              const rx = o.root.position.x - me.x, rz = o.root.position.z - me.z, d = Math.hypot(rx, rz);
+              return d > 0.01 && d < 16 && (rx * fx + rz * fz) / d > 0.8;
+            });
+            const wait = ahead && ahead.alive && ahead.team === t.team && (Math.abs(ahead.speed) > 0.5 || this.waitT < 4);
+            this.waitT = wait ? (this.waitT || 0) + dt : 0;
+            const wantYaw = this.avoid(yawTo(node.x - me.x, node.z - me.z), ctx);
+            const s = steerToward(t.root.rotation.y, wantYaw);
+            steer = s.steer;
+            const remaining = Math.hypot(goal.x - me.x, goal.z - me.z);
+            const finalLeg = autonomous || this.wp === this.plan.points.length - 1;
+            throttle = wait ? 0 : s.pedal * (finalLeg && remaining < 30 ? 0.5 : 1);
+            if (wait) { steer = 0; if (t.speed > 0.5) throttle = -1; }
+            if (throttle > 0 && Math.abs(t.speed) < 0.4) {
+              this.stuck += dt;
+              if (this.stuck > 1.6) {
+                this.stuck = 0; this.reverseLeft = 1.4; this.reverseSteer = Math.random() < 0.5 ? 1 : -1;
+                if (++this.unstuckCount % 2 === 0) this.path = null;
+              }
+            } else this.stuck = 0;
+          }
+        } else {
+          // 길을 찾지 못하면 장애물을 향해 계속 밀지 않고 잠시 후 재탐색한다.
+          this.pathRetry = (this.pathRetry || 0) + dt;
+          if (this.pathRetry > 2) { this.pathRetry = 0; }
         }
       }
-      if (this.state === 'route') {
-        // 바로 앞에 움직이는 아군이 있으면 기다림 (다리 같은 좁은 길에서 엉키지 않게).
-        // 앞 전차가 백기거나 4초 넘게 안 움직이면 옆으로 돌아감
-        const yaw0 = t.root.rotation.y, fx = -Math.sin(yaw0), fz = -Math.cos(yaw0);
-        const ahead = ctx.tanks.find((o) => {
-          if (o === t) return false;
-          const rx = o.root.position.x - me.x, rz = o.root.position.z - me.z, d = Math.hypot(rx, rz);
-          return d < 16 && (rx * fx + rz * fz) / d > 0.8;
-        });
-        const wait = ahead && ahead.alive && ahead.team === t.team && (Math.abs(ahead.speed) > 0.5 || this.waitT < 4);
-        this.waitT = wait ? (this.waitT || 0) + dt : 0;
-        const wantYaw = this.avoid(yawTo(node.x - me.x, node.z - me.z), ctx);
-        const s = steerToward(t.root.rotation.y, wantYaw);
-        steer = s.steer;
-        const toGoal = Math.hypot(goal.x - me.x, goal.z - me.z);
-        const finalLeg = this.wp === this.plan.points.length - 1;
-        throttle = wait ? 0 : s.pedal * (finalLeg && toGoal < 30 ? 0.5 : 1);
-        if (wait) { steer = 0; if (t.speed > 0.5) throttle = -1; }
-        if (throttle > 0 && Math.abs(t.speed) < 0.4) {
-          this.stuck += dt;
-          if (this.stuck > 1.6) {
-            this.stuck = 0; this.reverseLeft = 1.4; this.reverseSteer = Math.random() < 0.5 ? 1 : -1;
-            if (++this.unstuckCount % 2 === 0) this.path = null; // 두 번 막히면 길을 다시 찾음
-          }
-        } else this.stuck = 0;
-      }
     } else {
-      // 서 있음: 달리던 중이면 제동
+      // 명령 지점에 도착했거나 조사할 정보가 없으면 정지·경계한다.
       if (t.speed > 0.5) throttle = -1;
       else if (t.speed < -0.5) throttle = 1;
-      // 교전 중이면 차체 정면을 적에게 (가장 두꺼운 쪽), 끝점에서는 바라볼 쪽으로
       let lookAt = null;
       if (this.state === 'engage' && target) lookAt = target.root.position;
       else if (this.state === 'hold' && this.facing) lookAt = this.facing;
+      else if (this.alertLeft > 0 && this.alertAt) lookAt = this.alertAt;
       if (lookAt) {
         const s = steerToward(t.root.rotation.y, yawTo(lookAt.x - me.x, lookAt.z - me.z));
-        if (Math.abs(s.diff) > (this.state === 'engage' ? 30 : 12) * DEG) steer = s.steer;
+        if (Math.abs(s.diff) > 12 * DEG) steer = s.steer;
       }
     }
     t.drive(dt, throttle, steer, ctx.world, ctx.tanks);
