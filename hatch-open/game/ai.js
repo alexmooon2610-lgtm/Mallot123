@@ -36,6 +36,8 @@ export class TankAI {
     this.tacticalPath = null;
     this.tacticalIndex = 0;
     this.tacticalTarget = null;
+    this.tacticalTargetPos = null;
+    this.tacticalAge = 0;
     this.tacticalReason = 'none';
     this.soundGoal = null;
     this.soundPath = null;
@@ -53,6 +55,8 @@ export class TankAI {
     this.tacticalPath = null;
     this.tacticalIndex = 0;
     this.tacticalTarget = null;
+    this.tacticalTargetPos = null;
+    this.tacticalAge = 0;
     this.soundGoal = null;
     this.soundPath = null;
     this.autoGoal = null;
@@ -367,8 +371,9 @@ export class TankAI {
 
   // 전투 중에는 정지 사격만 하지 않는다. 지나치게 멀거나 가깝거나, 사선이 막히거나,
   // 정면 장갑을 관통하지 못하면 사격 위치를 다시 고른다.
-  combatMove(target, ctx) {
+  combatMove(target, ctx, dt) {
     const t = this.tank, me = t.root.position;
+    this.tacticalAge += dt;
     const dist = me.distanceTo(target.root.position);
     const laneClear = this.lineOfFireClear(target, ctx, dist);
     const tooFar = dist > this.L.approachRange;
@@ -379,7 +384,10 @@ export class TankAI {
     if (!needMove) {
       this.tacticalGoal = null;
       this.tacticalPath = null;
+      this.tacticalAge = 0;
       this.tacticalTarget = target;
+      this.tacticalTargetPos = { x: target.root.position.x, z: target.root.position.z };
+      this.tacticalAge = 0;
       this.tacticalReason = 'hold-fire-position';
       return null;
     }
@@ -390,8 +398,11 @@ export class TankAI {
     }
     this.tacticalTarget = target;
 
+    const targetShifted = this.tacticalTargetPos &&
+      Math.hypot(target.root.position.x - this.tacticalTargetPos.x, target.root.position.z - this.tacticalTargetPos.z) > 38;
     const reached = this.tacticalGoal && Math.hypot(this.tacticalGoal.x - me.x, this.tacticalGoal.z - me.z) < this.L.tacticalArriveRadius;
-    if (!this.tacticalGoal || reached) {
+    // 표적이 크게 움직이거나 4초가 지나면 새 지형·사격선을 평가한다.
+    if (!this.tacticalGoal || reached || targetShifted || this.tacticalAge > 4) {
       const desired = tooClose
         ? Math.max(this.L.tooCloseRange + 25, this.L.holdRange * 0.9)
         : Math.min(this.L.holdRange, this.L.combatRange);
@@ -400,6 +411,8 @@ export class TankAI {
         this.tacticalGoal = choice.goal;
         this.tacticalPath = choice.path;
         this.tacticalIndex = 0;
+        this.tacticalTargetPos = { x: target.root.position.x, z: target.root.position.z };
+        this.tacticalAge = 0;
         this.tacticalReason = choice.reason;
       } else {
         this.tacticalGoal = null;
@@ -460,7 +473,7 @@ export class TankAI {
       this.reverseLeft -= dt;
       throttle = -1; steer = this.reverseSteer;
     } else if (this.state === 'engage' && target) {
-      const maneuver = this.combatMove(target, ctx);
+      const maneuver = this.combatMove(target, ctx, dt);
       if (maneuver) {
         throttle = maneuver.throttle;
         steer = maneuver.steer;
