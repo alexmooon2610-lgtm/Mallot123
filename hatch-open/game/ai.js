@@ -297,18 +297,21 @@ export class TankAI {
   autonomousGoal(ctx) {
     if (this.autoGoal) return this.autoGoal;
     const m = ctx.world.model;
+    const own = m.spawns[this.tank.team] || [];
     const opposing = m.spawns[this.tank.team === 'ally' ? 'enemy' : 'ally'] || [];
-    if (!opposing.length) return { x: 0, z: 0 };
-    const foe = opposing.reduce((a, p) => ({ x: a.x + p.x / opposing.length, z: a.z + p.z / opposing.length }), { x: 0, z: 0 });
-    const me = this.tank.root.position;
-    const dx = foe.x - me.x, dz = foe.z - me.z;
+    if (!own.length || !opposing.length) return { x: 0, z: 0 };
+    const center = (list) => list.reduce((a, p) => ({ x: a.x + p.x / list.length, z: a.z + p.z / list.length }), { x: 0, z: 0 });
+    const home = center(own), foe = center(opposing);
+    const dx = foe.x - home.x, dz = foe.z - home.z;
     const len = Math.hypot(dx, dz) || 1;
     const id = Number((this.tank.label || '').match(/\d+/)?.[0] || 1);
     const lane = ((id - 1) % 3 - 1) * 34 + (Math.floor((id - 1) / 3) * 18);
-    const ratio = Math.min(0.58, 520 / len);
+    // 양측이 같은 중앙 접촉선 쪽으로 전진한다. 현재 위치 기준으로 다시 500m를 더하는
+    // 누적 목표가 아니므로, 목표를 달성한 전차가 끝없이 적 진영으로 진군하지 않는다.
+    const ratio = 0.46;
     this.autoGoal = {
-      x: me.x + dx * ratio - dz / len * lane,
-      z: me.z + dz * ratio + dx / len * lane,
+      x: home.x + dx * ratio - dz / len * lane,
+      z: home.z + dz * ratio + dx / len * lane,
     };
     return this.autoGoal;
   }
